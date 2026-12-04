@@ -47,43 +47,47 @@ internal sealed class HudView : FrameworkElement
 
         // 玻璃底
         var bg = new LinearGradientBrush(
-            Color.FromArgb(0xF8, 0x1A, 0x20, 0x2C),
-            Color.FromArgb(0xF8, 0x0B, 0x0E, 0x14),
+            Color.FromArgb(0xFA, 0x1B, 0x21, 0x2D),
+            Color.FromArgb(0xFA, 0x0A, 0x0D, 0x12),
             new Point(0, 0), new Point(0, 1));
         bg.Freeze();
-        dc.DrawRoundedRectangle(bg, new Pen(new SolidColorBrush(Color.FromArgb(0x34, 0xFF, 0xFF, 0xFF)), 1),
+        dc.DrawRoundedRectangle(bg, new Pen(new SolidColorBrush(Color.FromArgb(0x3A, 0xFF, 0xFF, 0xFF)), 1),
             rect, r, r);
 
-        // 顶部高光
+        // 顶部一条很细的暖色高光，像玻璃边缘的反光。
         dc.DrawRoundedRectangle(new LinearGradientBrush(
-            Color.FromArgb(0x18, 0xFF, 0xFF, 0xFF), Color.FromArgb(0x00, 0xFF, 0xFF, 0xFF),
+            Color.FromArgb(0x2A, 0xFF, 0xFF, 0xFF), Color.FromArgb(0x00, 0xFF, 0xFF, 0xFF),
             new Point(0, 0), new Point(0, 1)), null,
-            new Rect(rect.X + 14, rect.Y + 1, rect.Width - 28, 10), 5, 5);
+            new Rect(rect.X + 14, rect.Y + 1, rect.Width - 28, 12), 6, 6);
 
-        // 左侧色点
+        // 左侧色点：三层光晕，颜色即当前笔色。
         var center = new Point(rect.X + 36, rect.Y + rect.Height / 2 - 1);
         dc.DrawEllipse(new SolidColorBrush(Color.FromArgb(0x22, _color.R, _color.G, _color.B)), null,
             center, 22, 22);
         dc.DrawEllipse(new SolidColorBrush(Color.FromArgb(0x30, _color.R, _color.G, _color.B)), null,
             center, 17, 17);
-        dc.DrawEllipse(new SolidColorBrush(_color), new Pen(new SolidColorBrush(Color.FromArgb(0x60, 0xFF, 0xFF, 0xFF)), 1),
+        dc.DrawEllipse(new SolidColorBrush(_color), new Pen(new SolidColorBrush(Color.FromArgb(0x70, 0xFF, 0xFF, 0xFF)), 1),
             center, 12.5, 12.5);
         dc.DrawEllipse(new SolidColorBrush(Color.FromArgb(0x28, 0xFF, 0xFF, 0xFF)), null,
             new Point(center.X - 3.5, center.Y - 4), 4.2, 4.2);
 
         // 文本
         double x = rect.X + 66;
-        var title = Text(_label, 16.5, Theme.TextBrush, Theme.UiBold, rect.Width - 92);
-        dc.DrawText(title, new Point(x, rect.Y + 16));
-        var sub = Text(_sub, 10.2, Theme.TextDimBrush, Theme.Ui, rect.Width - 92);
+        var title = Text(_label, 17, Theme.TextBrush, Theme.UiBold, rect.Width - 92);
+        dc.DrawText(title, new Point(x, rect.Y + 14));
+        var sub = Text(_sub, 10.8, Theme.TextDimBrush, Theme.Ui, rect.Width - 92);
         dc.DrawText(sub, new Point(x, rect.Y + 43));
 
-        // 底部生命线：随 HUD 剩余时间收缩
+        // 底部生命线：颜色渐变到透明，随 HUD 剩余时间收缩。
         double lineW = Math.Max(0, (rect.Width - 42) * _progress);
         if (lineW > 1)
         {
-            dc.DrawRoundedRectangle(
-                new SolidColorBrush(Color.FromArgb(0xC0, _color.R, _color.G, _color.B)), null,
+            var line = new LinearGradientBrush(
+                Color.FromArgb(0xE6, _color.R, _color.G, _color.B),
+                Color.FromArgb(0x18, _color.R, _color.G, _color.B),
+                new Point(0, 0), new Point(1, 0));
+            line.Freeze();
+            dc.DrawRoundedRectangle(line, null,
                 new Rect(rect.X + 21, rect.Bottom - 8, lineW, 2.2), 1.1, 1.1);
         }
     }

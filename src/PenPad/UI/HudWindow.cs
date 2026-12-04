@@ -64,15 +64,15 @@ internal sealed class HudWindow : Window
         {
             var scale = (ScaleTransform)tg.Children[0];
             var translate = (TranslateTransform)tg.Children[1];
-            scale.ScaleX = scale.ScaleY = 0.96;
+            scale.ScaleX = scale.ScaleY = 0.94;
             translate.Y = 8;
-            var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+            var ease = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.28 };
             scale.BeginAnimation(ScaleTransform.ScaleXProperty,
-                new System.Windows.Media.Animation.DoubleAnimation(0.96, 1, TimeSpan.FromMilliseconds(150)) { EasingFunction = ease });
+                new System.Windows.Media.Animation.DoubleAnimation(0.94, 1, TimeSpan.FromMilliseconds(170)) { EasingFunction = ease });
             scale.BeginAnimation(ScaleTransform.ScaleYProperty,
-                new System.Windows.Media.Animation.DoubleAnimation(0.96, 1, TimeSpan.FromMilliseconds(150)) { EasingFunction = ease });
+                new System.Windows.Media.Animation.DoubleAnimation(0.94, 1, TimeSpan.FromMilliseconds(170)) { EasingFunction = ease });
             translate.BeginAnimation(TranslateTransform.YProperty,
-                new System.Windows.Media.Animation.DoubleAnimation(8, 0, TimeSpan.FromMilliseconds(150)) { EasingFunction = ease });
+                new System.Windows.Media.Animation.DoubleAnimation(8, 0, TimeSpan.FromMilliseconds(170)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
         }
 
         var hwnd = new WindowInteropHelper(this).Handle;

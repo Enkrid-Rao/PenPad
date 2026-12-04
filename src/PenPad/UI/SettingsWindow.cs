@@ -66,6 +66,9 @@ internal sealed class SettingsWindow : Window
     private readonly CheckBox _showHints = new() { Content = "显示中心提示" };
     private readonly TextBox _accent = new();
     private readonly TextBlock _stateText = new();
+    private readonly TextBlock _previewLabel = new();
+    private readonly TextBlock _previewMeta = new();
+    private readonly Ellipse _previewDot = new();
     private int _selected = -1;
     private bool _loading;
 
@@ -115,6 +118,14 @@ internal sealed class SettingsWindow : Window
 
     // ------------------------------------------------------------ 外壳
 
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        FitToWorkArea();
+        UpdateLayout();
+        CenterOnPrimary();
+    }
+
     private UIElement BuildShell()
     {
         var root = new Grid();
@@ -124,15 +135,16 @@ internal sealed class SettingsWindow : Window
 
         var shell = new Border
         {
-            Background = new SolidColorBrush(Color.FromRgb(0x0E, 0x11, 0x17)),
-            BorderBrush = new SolidColorBrush(Color.FromRgb(0x2A, 0x33, 0x42)),
+            Background = new LinearGradientBrush(
+                Color.FromRgb(0x14, 0x1A, 0x24), Color.FromRgb(0x09, 0x0B, 0x10), 90),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(0x2E, 0xFF, 0xFF, 0xFF)),
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(20),
+            CornerRadius = new CornerRadius(22),
             Effect = new DropShadowEffect
             {
-                BlurRadius = 34,
-                ShadowDepth = 8,
-                Opacity = 0.42,
+                BlurRadius = 42,
+                ShadowDepth = 10,
+                Opacity = 0.5,
                 Color = Colors.Black,
             },
         };
@@ -153,8 +165,15 @@ internal sealed class SettingsWindow : Window
         {
             Width = 9,
             Height = 9,
-            Fill = new SolidColorBrush(Color.FromRgb(0x7A, 0xA2, 0xFF)),
+            Fill = new SolidColorBrush(Color.FromRgb(0x8F, 0xB2, 0xFF)),
             Margin = new Thickness(0, 0, 10, 0),
+            Effect = new DropShadowEffect
+            {
+                BlurRadius = 12,
+                ShadowDepth = 0,
+                Opacity = 0.65,
+                Color = Color.FromRgb(0x7A, 0xA2, 0xFF),
+            },
         };
         brand.Children.Add(dot);
         brand.Children.Add(new TextBlock
@@ -172,6 +191,15 @@ internal sealed class SettingsWindow : Window
             VerticalAlignment = VerticalAlignment.Center,
         });
         header.Children.Add(brand);
+        var headerLine = new Border
+        {
+            Height = 1,
+            Background = new SolidColorBrush(Color.FromArgb(0x12, 0xFF, 0xFF, 0xFF)),
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Margin = new Thickness(0, 0, 0, 0),
+        };
+        Grid.SetColumnSpan(headerLine, 2);
+        header.Children.Add(headerLine);
 
         var winButtons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         winButtons.Children.Add(WindowButton("—", () => WindowState = WindowState.Minimized));
@@ -188,8 +216,10 @@ internal sealed class SettingsWindow : Window
 
         var sidebar = new Border
         {
-            Background = new SolidColorBrush(Color.FromRgb(0x0B, 0x0E, 0x14)),
-            CornerRadius = new CornerRadius(14),
+            Background = new SolidColorBrush(Color.FromArgb(0xF2, 0x0B, 0x0F, 0x16)),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF)),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(16),
             Padding = new Thickness(10),
             Margin = new Thickness(0, 0, 12, 0),
         };
@@ -212,7 +242,7 @@ internal sealed class SettingsWindow : Window
         }
         sidebarStack.Children.Add(new TextBlock
         {
-            Text = "v2.0 · Xournal++ 1.3.8",
+            Text = "v2.3.0 · Xournal++ 1.3.8",
             FontSize = 10,
             Foreground = new SolidColorBrush(Color.FromRgb(0x55, 0x62, 0x74)),
             Margin = new Thickness(10, 22, 0, 0),
@@ -221,8 +251,17 @@ internal sealed class SettingsWindow : Window
         body.Children.Add(sidebar);
 
         _pageHost.Margin = new Thickness(0, 0, 0, 0);
-        Grid.SetColumn(_pageHost, 1);
-        body.Children.Add(_pageHost);
+        _pageHost.RenderTransform = new TranslateTransform();
+        var pageScroll = new ScrollViewer
+        {
+            Content = _pageHost,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Background = Brushes.Transparent,
+            Padding = new Thickness(0),
+        };
+        Grid.SetColumn(pageScroll, 1);
+        body.Children.Add(pageScroll);
         Grid.SetRow(body, 1);
         root.Children.Add(body);
 
@@ -297,14 +336,35 @@ internal sealed class SettingsWindow : Window
     {
         if (index < 0 || index >= _pages.Count) return;
         _pageHost.Content = _pages[index];
+        _pageHost.BeginAnimation(OpacityProperty, null);
+        _pageHost.Opacity = 0;
+        _pageHost.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(160))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+        });
+        if (_pageHost.RenderTransform is TranslateTransform tt)
+        {
+            tt.BeginAnimation(TranslateTransform.YProperty, null);
+            tt.Y = 7;
+            tt.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(7, 0, TimeSpan.FromMilliseconds(180))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+            });
+        }
         for (int i = 0; i < _navButtons.Count; i++)
         {
             bool on = i == index;
             _navButtons[i].Background = on
-                ? new SolidColorBrush(Color.FromRgb(0x1A, 0x25, 0x3A))
+                ? new SolidColorBrush(Color.FromRgb(0x1B, 0x28, 0x40))
                 : Brushes.Transparent;
+            _navButtons[i].BorderBrush = on
+                ? new SolidColorBrush(Color.FromRgb(0x7A, 0xA2, 0xFF))
+                : Brushes.Transparent;
+            _navButtons[i].BorderThickness = on
+                ? new Thickness(2, 0, 0, 0)
+                : new Thickness(0);
             _navButtons[i].Foreground = on
-                ? new SolidColorBrush(Color.FromRgb(0xF4, 0xF7, 0xFB))
+                ? new SolidColorBrush(Color.FromRgb(0xF6, 0xF8, 0xFC))
                 : new SolidColorBrush(Color.FromRgb(0x9A, 0xA6, 0xB8));
         }
     }
@@ -387,8 +447,8 @@ internal sealed class SettingsWindow : Window
             HorizontalAlignment = HorizontalAlignment.Center,
             Margin = new Thickness(0, 4, 0, 0),
         };
-        _preview.Width = 380;
-        _preview.Height = 380;
+        _preview.Width = 360;
+        _preview.Height = 360;
         _preview.HorizontalAlignment = HorizontalAlignment.Center;
         _preview.MouseLeftButtonDown += (_, e) =>
         {
@@ -398,6 +458,34 @@ internal sealed class SettingsWindow : Window
         };
         previewFrame.Child = _preview;
         previewStack.Children.Add(previewFrame);
+
+        var summary = new Border
+        {
+            Background = new SolidColorBrush(Color.FromArgb(0xA0, 0x0B, 0x0F, 0x16)),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(0x18, 0xFF, 0xFF, 0xFF)),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(11),
+            Padding = new Thickness(12, 9, 12, 9),
+            Margin = new Thickness(2, 14, 2, 0),
+        };
+        var summaryRow = new StackPanel { Orientation = Orientation.Horizontal };
+        _previewDot.Width = _previewDot.Height = 10;
+        _previewDot.Margin = new Thickness(0, 0, 10, 0);
+        _previewDot.VerticalAlignment = VerticalAlignment.Center;
+        _previewLabel.FontSize = 12.5;
+        _previewLabel.FontWeight = FontWeights.SemiBold;
+        _previewLabel.Foreground = Theme.TextBrush;
+        _previewMeta.FontSize = 10;
+        _previewMeta.Foreground = Theme.TextDimBrush;
+        _previewMeta.Margin = new Thickness(0, 2, 0, 0);
+        var summaryText = new StackPanel();
+        summaryText.Children.Add(_previewLabel);
+        summaryText.Children.Add(_previewMeta);
+        summaryRow.Children.Add(_previewDot);
+        summaryRow.Children.Add(summaryText);
+        summary.Child = summaryRow;
+        previewStack.Children.Add(summary);
+
         previewStack.Children.Add(new TextBlock
         {
             Text = "点击扇区可选中对应预设；预览会随预设变化更新。",
@@ -406,6 +494,38 @@ internal sealed class SettingsWindow : Window
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(2, 12, 0, 0),
         });
+
+        var tips = new Border
+        {
+            Background = new SolidColorBrush(Color.FromArgb(0x70, 0x0B, 0x0F, 0x16)),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF)),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(11),
+            Padding = new Thickness(12, 10, 12, 10),
+            Margin = new Thickness(2, 12, 2, 0),
+        };
+        var tipStack = new StackPanel();
+        tipStack.Children.Add(new TextBlock
+        {
+            Text = "圆盘交互",
+            FontSize = 10.5,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = Theme.TextDimBrush,
+            Margin = new Thickness(0, 0, 0, 7),
+        });
+        void AddTip(string key, string desc)
+        {
+            var line = new TextBlock { FontSize = 10.5, Margin = new Thickness(0, 2, 0, 2) };
+            line.Inlines.Add(new Run(key) { Foreground = Theme.AccentBrush, FontWeight = FontWeights.SemiBold });
+            line.Inlines.Add(new Run("   " + desc) { Foreground = Theme.TextFaintBrush });
+            tipStack.Children.Add(line);
+        }
+        AddTip("点击", "选中当前扇区");
+        AddTip("中心键", "橡皮 / 确认");
+        AddTip("Esc", "取消并关闭");
+        tips.Child = tipStack;
+        previewStack.Children.Add(tips);
+
         previewCard.Child = previewStack;
         Grid.SetColumn(previewCard, 2);
         grid.Children.Add(previewCard);
@@ -823,12 +943,24 @@ internal sealed class SettingsWindow : Window
         };
         _preview.SetPresets(presets, options);
         _preview.SetOpenProgress(1);
-        int index = _presetList.SelectedIndex;
+        var selected = _presetList.SelectedItem as Preset;
+        int index = selected is null ? -1 : presets.FindIndex(p => ReferenceEquals(p, selected) || p.Id == selected.Id);
         _preview.SetHighlight(index >= 0 ? index + 1 : 0, 0);
         if (index >= 0 && index < presets.Count)
-            _preview.SetCenter(presets[index].Label, ToolLabel(presets[index].Tool) + " · " + SizeLabel(presets[index].Size));
+        {
+            var p = presets[index];
+            _preview.SetCenter(p.Label, ToolLabel(p.Tool) + " · " + SizeLabel(p.Size));
+            _previewLabel.Text = p.Label;
+            _previewMeta.Text = $"{ToolLabel(p.Tool)} · {SizeLabel(p.Size)} · #{p.Color.ToUpperInvariant()}";
+            _previewDot.Fill = new SolidColorBrush(Theme.ParseColor(p.Color, Theme.Text));
+        }
         else
+        {
             _preview.SetCenter("笔盘", "实时预览");
+            _previewLabel.Text = "未选择预设";
+            _previewMeta.Text = "在左侧选择一个预设";
+            _previewDot.Fill = Theme.TextFaintBrush;
+        }
     }
 
     private void RefreshState()
@@ -901,21 +1033,29 @@ internal sealed class SettingsWindow : Window
 
     private Border Card() => new()
     {
-        Background = new SolidColorBrush(Color.FromRgb(0x12, 0x16, 0x20)),
-        CornerRadius = new CornerRadius(14),
-        Padding = new Thickness(16),
+        Background = new LinearGradientBrush(
+            Color.FromRgb(0x16, 0x1C, 0x27), Color.FromRgb(0x0F, 0x13, 0x1B), 90),
+        CornerRadius = new CornerRadius(16),
+        Padding = new Thickness(17),
         Margin = new Thickness(0, 0, 0, 0),
-        BorderBrush = new SolidColorBrush(Color.FromRgb(0x1E, 0x26, 0x33)),
+        BorderBrush = new SolidColorBrush(Color.FromArgb(0x24, 0xFF, 0xFF, 0xFF)),
         BorderThickness = new Thickness(1),
+        Effect = new DropShadowEffect
+        {
+            BlurRadius = 18,
+            ShadowDepth = 4,
+            Opacity = 0.22,
+            Color = Colors.Black,
+        },
     };
 
     private static TextBlock SectionTitle(string text) => new()
     {
         Text = text,
-        FontSize = 13,
+        FontSize = 13.5,
         FontWeight = FontWeights.SemiBold,
-        Foreground = new SolidColorBrush(Color.FromRgb(0xF4, 0xF7, 0xFB)),
-        Margin = new Thickness(0, 0, 0, 10),
+        Foreground = new SolidColorBrush(Color.FromRgb(0xF6, 0xF3, 0xEC)),
+        Margin = new Thickness(0, 0, 0, 11),
     };
 
     private static TextBlock ChoiceTitle(string text) => new()
@@ -1032,7 +1172,7 @@ internal sealed class SettingsWindow : Window
     private static ControlTemplate FlatButtonTemplate()
     {
         var border = new FrameworkElementFactory(typeof(Border));
-        border.SetValue(Border.CornerRadiusProperty, new CornerRadius(8));
+        border.SetValue(Border.CornerRadiusProperty, new CornerRadius(9));
         border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Button.BackgroundProperty));
         border.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Button.BorderBrushProperty));
         border.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Button.BorderThicknessProperty));
@@ -1041,7 +1181,29 @@ internal sealed class SettingsWindow : Window
         cp.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
         cp.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
         border.AppendChild(cp);
-        return new ControlTemplate(typeof(Button)) { VisualTree = border };
+
+        var hover = new FrameworkElementFactory(typeof(Border));
+        hover.Name = "Hover";
+        hover.SetValue(Border.BackgroundProperty, Brushes.White);
+        hover.SetValue(Border.CornerRadiusProperty, new CornerRadius(9));
+        hover.SetValue(UIElement.OpacityProperty, 0.0);
+        hover.SetValue(UIElement.IsHitTestVisibleProperty, false);
+
+        var grid = new FrameworkElementFactory(typeof(Grid));
+        grid.AppendChild(border);
+        grid.AppendChild(hover);
+
+        var template = new ControlTemplate(typeof(Button)) { VisualTree = grid };
+        var over = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+        var overSetter = new Setter(UIElement.OpacityProperty, 0.07) { TargetName = "Hover" };
+        over.Setters.Add(overSetter);
+        template.Triggers.Add(over);
+
+        var press = new Trigger { Property = System.Windows.Controls.Primitives.ButtonBase.IsPressedProperty, Value = true };
+        var pressSetter = new Setter(UIElement.OpacityProperty, 0.13) { TargetName = "Hover" };
+        press.Setters.Add(pressSetter);
+        template.Triggers.Add(press);
+        return template;
     }
 
     private static Style DarkTextBoxStyle()
@@ -1087,6 +1249,24 @@ internal sealed class SettingsWindow : Window
 
     // ------------------------------------------------------------ 窗口
 
+    private void FitToWorkArea()
+    {
+        try
+        {
+            var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+            if (hwnd == IntPtr.Zero) return;
+            var wa = System.Windows.Forms.Screen.PrimaryScreen!.WorkingArea;
+            var visualDpi = VisualTreeHelper.GetDpi(this);
+            double dpi = visualDpi.DpiScaleX > 0 ? visualDpi.DpiScaleX : Native.DpiScale(hwnd);
+            if (dpi <= 0) dpi = 1;
+            double maxW = wa.Width / dpi - 24;
+            double maxH = wa.Height / dpi - 24;
+            if (maxW >= MinWidth) Width = Math.Min(Width, maxW);
+            if (maxH >= MinHeight) Height = Math.Min(Height, maxH);
+        }
+        catch { }
+    }
+
     private void CenterOnPrimary()
     {
         try
@@ -1107,14 +1287,20 @@ internal sealed class SettingsWindow : Window
         if (Content is Grid g)
         {
             g.RenderTransformOrigin = new Point(0.5, 0.5);
-            var scale = new ScaleTransform(0.98, 0.98);
+            var scale = new ScaleTransform(0.965, 0.965);
             g.RenderTransform = scale;
-            var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+            var ease = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.18 };
             scale.BeginAnimation(ScaleTransform.ScaleXProperty,
-                new DoubleAnimation(0.98, 1, TimeSpan.FromMilliseconds(160)) { EasingFunction = ease });
+                new DoubleAnimation(0.965, 1, TimeSpan.FromMilliseconds(200)) { EasingFunction = ease });
             scale.BeginAnimation(ScaleTransform.ScaleYProperty,
-                new DoubleAnimation(0.98, 1, TimeSpan.FromMilliseconds(160)) { EasingFunction = ease });
+                new DoubleAnimation(0.965, 1, TimeSpan.FromMilliseconds(200)) { EasingFunction = ease });
         }
+        BeginAnimation(OpacityProperty, null);
+        Opacity = 0;
+        BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(170))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+        });
         Activate();
     }
 

@@ -195,6 +195,8 @@ internal sealed class RadialView : FrameworkElement
         double pulse = 0.5 + 0.5 * Math.Sin(_breath * 1.7);
         dc.DrawEllipse(null, new Pen(new SolidColorBrush(Color.FromArgb((byte)(0x22 + 0x18 * pulse), accent.R, accent.G, accent.B)), 1),
             new Point(cx, cy), r1 + 6 + pulse * 1.4, r1 + 6 + pulse * 1.4);
+        dc.DrawEllipse(null, new Pen(new SolidColorBrush(Color.FromArgb(0x12, accent.R, accent.G, accent.B)), 0.8),
+            new Point(cx, cy), r1 + 17, r1 + 17);
         double span = 360.0 / _shapes.Count;
         for (int i = 0; i < _shapes.Count; i++)
         {
@@ -204,7 +206,16 @@ internal sealed class RadialView : FrameworkElement
             dc.DrawLine(new Pen(new SolidColorBrush(Color.FromArgb(0x26, 0xFF, 0xFF, 0xFF)), 1), p0, p1);
         }
 
-        // 扇区
+        // 扇区：选中用暖纸面，未选中用低对比玻璃；先画选中阴影，避免被后画的扇区盖住。
+        bool hasSelection = _highlight > 0 && _highlight <= _shapes.Count;
+        if (hasSelection)
+        {
+            var selected = _shapes[_highlight - 1];
+            dc.PushTransform(new TranslateTransform(0, 2.5));
+            dc.DrawGeometry(new SolidColorBrush(Color.FromArgb(0x30, 0, 0, 0)), null, selected.Geometry);
+            dc.Pop();
+        }
+
         var now = DateTime.UtcNow;
         double glow = _highlight > 0
             ? Math.Clamp((now - _highlightAt).TotalMilliseconds / 90.0, 0, 1)
@@ -215,19 +226,34 @@ internal sealed class RadialView : FrameworkElement
             var shape = _shapes[i];
             var preset = _presets[i];
 
+            Brush fill = on ? Theme.PaperBrush : Theme.GlassBrush;
+            Pen stroke = on
+                ? new Pen(new SolidColorBrush(Color.FromArgb(0xD8, accent.R, accent.G, accent.B)), 1.1)
+                : new Pen(new SolidColorBrush(Color.FromArgb(0x1C, 0xFF, 0xFF, 0xFF)), 0.8);
+            dc.DrawGeometry(fill, stroke, shape.Geometry);
+
+            // 选中扇区：内侧的冷色光晕 + 外缘一圈很淡的强调色，形成“墨滴被纸吸住”的层次。
             if (on)
             {
-                dc.DrawGeometry(null, new Pen(new SolidColorBrush(
-                    Color.FromArgb((byte)(0x20 + 0x50 * glow), accent.R, accent.G, accent.B)), 7), shape.Geometry);
-            }
+                dc.PushClip(shape.Geometry);
+                var bloom = new RadialGradientBrush
+                {
+                    GradientOrigin = new Point(0.5, 0.5),
+                    Center = new Point(0.5, 0.5),
+                    RadiusX = 0.5,
+                    RadiusY = 0.5,
+                };
+                bloom.GradientStops.Add(new GradientStop(
+                    Color.FromArgb((byte)(0x2E * glow), accent.R, accent.G, accent.B), 0));
+                bloom.GradientStops.Add(new GradientStop(
+                    Color.FromArgb(0x00, accent.R, accent.G, accent.B), 0.78));
+                bloom.Freeze();
+                dc.DrawRectangle(bloom, null, new Rect(0, 0, ViewWidth, ViewHeight));
+                dc.Pop();
 
-            Brush fill = on
-                ? new SolidColorBrush(Color.FromArgb(0xF4, 0xFF, 0xFF, 0xFF))
-                : new SolidColorBrush(Color.FromArgb(0x12, 0xFF, 0xFF, 0xFF));
-            Brush stroke = on
-                ? new SolidColorBrush(Color.FromArgb(0xFF, 0xFF, 0xFF, 0xFF))
-                : new SolidColorBrush(Color.FromArgb(0x1C, 0xFF, 0xFF, 0xFF));
-            dc.DrawGeometry(fill, new Pen(stroke, on ? 1.2 : 0.9), shape.Geometry);
+                dc.DrawGeometry(null, new Pen(new SolidColorBrush(
+                    Color.FromArgb(0x34, 0xFF, 0xFF, 0xFF)), 0.8), shape.Geometry);
+            }
 
             bool showLabel = _options.TextMode switch
             {
@@ -257,6 +283,8 @@ internal sealed class RadialView : FrameworkElement
         innerBrush.Freeze();
         dc.DrawEllipse(innerBrush, new Pen(new SolidColorBrush(Color.FromArgb(0x26, 0xFF, 0xFF, 0xFF)), 1),
             new Point(cx, cy), r0 - 3, r0 - 3);
+        dc.DrawEllipse(null, new Pen(new SolidColorBrush(Color.FromArgb(0x22, accent.R, accent.G, accent.B)), 0.8),
+            new Point(cx, cy), r0 - 13, r0 - 13);
 
         // 中心：初始只留一个很小的呼吸点；高亮后才显示当前笔信息。
         if (string.IsNullOrEmpty(_centerLabel))
@@ -328,6 +356,9 @@ internal sealed class RadialView : FrameworkElement
                 double lum = (0.2126 * color.R + 0.7152 * color.G + 0.0722 * color.B) / 255.0;
                 if (lum < 0.18)
                     dc.DrawLine(new Pen(new SolidColorBrush(Color.FromArgb(0x40, 0xFF, 0xFF, 0xFF)), w + 2.4),
+                        new Point(pt.X - 25, pt.Y), new Point(pt.X + 25, pt.Y));
+                else if (on && lum > 0.78)
+                    dc.DrawLine(new Pen(new SolidColorBrush(Color.FromArgb(0x34, 0x08, 0x0A, 0x0F)), w + 2.2),
                         new Point(pt.X - 25, pt.Y), new Point(pt.X + 25, pt.Y));
             }
             var pen = new Pen(strokeBrush, w)

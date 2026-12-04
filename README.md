@@ -21,7 +21,9 @@
 - **JSON 配置 + 图形设置**：预设、触发键、停留时间、HUD、强调色都可编辑；保存后热重载。
 - **驱动键位重排**：Gaomon M7 的 13 个硬键统一发 `F12–F24`，笔侧键发 `F3/F4`，软键带默认关闭，减少 `Win+L` 等误触。
 
-![设置窗口](docs/settings.png)
+![设置窗口](docs/settings-v3.png)
+
+![圆盘 v3 视觉：暖纸面选中 + 玻璃扇区](docs/radial-v3.png)
 
 ## 环境要求
 
@@ -36,7 +38,7 @@
 
 ## 安装（Release）
 
-1. 从 [Releases](https://github.com/Enkrid-Rao/PenPad/releases) 下载 `PenPad-v2.2.1-win-x64.zip`。
+1. 从 [Releases](https://github.com/Enkrid-Rao/PenPad/releases) 下载 `PenPad-v2.3.0-win-x64.zip`。
 2. 解压到 `%LOCALAPPDATA%\PenPad`（或任意目录，路径不要含中文/空格更稳）。
 3. 把 `plugin/penpad` 复制到 `%LOCALAPPDATA%\xournalpp\plugins\penpad`，重启 Xournal++。
 4. 如需重排 Gaomon 驱动键位：在仓库根目录运行 `python build\apply_driver_config.py`（先退出 `GaomonTablet.exe`，详见 [docs/driver-config.md](docs/driver-config.md)）。
@@ -127,7 +129,7 @@ Gaomon 驱动 ──F12..F24 / F3 / F4──▶ PenPad.exe
 - **笔侧键是脉冲**：驱动按下+抬起紧挨着，不能做“按住-松开”手势；当前交互是“点开 → 点选/再按确认”。
 - **RawInput 兼容性**：若固件把笔报告放在 vendor collection，需要调整 `RawPenTracker.DeviceFilter`；用 `--watch-pen 10` 排查。
 - **Linux/Ubuntu 暂未支持**：WPF/Windows 专属；Ubuntu 26.04 的 Wayland-only 适配在 v3 路线中单独设计。
-- **设置窗口正在重做**：当前为 v2 的深色代码 UI，功能可用，视觉与信息架构会在 v3 重做。
+- **设置窗口仍是 v2 结构**：已完成第一轮视觉整理（卡片、动效、预览摘要）；三栏信息架构会在 v3 继续重做。
 
 ## Roadmap
 

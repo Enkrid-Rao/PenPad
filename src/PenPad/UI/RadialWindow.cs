@@ -131,7 +131,12 @@ internal sealed class RadialWindow : Window
         _reposition.Start();
         _openMs = Math.Clamp(options.OpenMs, 60, 400);
         BeginAnimation(OpacityProperty, null);
-        Opacity = 1;
+        Opacity = 0;
+        var fadeIn = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(Math.Min(150, _openMs)))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+        };
+        BeginAnimation(OpacityProperty, fadeIn);
         _animStart = DateTime.UtcNow;
         _view.SetOpenProgress(0);
         _anim.Start();
