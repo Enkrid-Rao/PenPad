@@ -9,7 +9,7 @@
 ![Xournal++](https://img.shields.io/badge/Xournal%2B%2B-1.3.8-2C3E50)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
-![PenPad 圆盘在 Xournal++ 上的效果](docs/radial-on-xournalpp.png)
+![PenPad 圆盘 v3](docs/radial-v3.png)
 
 ## 特性
 
@@ -23,7 +23,7 @@
 
 ![设置窗口](docs/settings-v3.png)
 
-![圆盘 v3 视觉：暖纸面选中 + 玻璃扇区](docs/radial-v3.png)
+设计语言与 Apple HIG 的映射见 [docs/design-language.md](docs/design-language.md)。
 
 ## 环境要求
 
@@ -38,7 +38,7 @@
 
 ## 安装（Release）
 
-1. 从 [Releases](https://github.com/Enkrid-Rao/PenPad/releases) 下载 `PenPad-v2.3.0-win-x64.zip`。
+1. 从 [Releases](https://github.com/Enkrid-Rao/PenPad/releases) 下载 `PenPad-v2.4.0-win-x64.zip`。
 2. 解压到 `%LOCALAPPDATA%\PenPad`（或任意目录，路径不要含中文/空格更稳）。
 3. 把 `plugin/penpad` 复制到 `%LOCALAPPDATA%\xournalpp\plugins\penpad`，重启 Xournal++。
 4. 如需重排 Gaomon 驱动键位：在仓库根目录运行 `python build\apply_driver_config.py`（先退出 `GaomonTablet.exe`，详见 [docs/driver-config.md](docs/driver-config.md)）。

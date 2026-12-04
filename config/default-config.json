@@ -31,7 +31,7 @@
     "releaseTrigger": "leave",
     "textMode": "hover",
     "textDelayMs": 80,
-    "accent": "7AA2FF"
+    "accent": "0A84FF"
   },
   "hud": {
     "enabled": true,

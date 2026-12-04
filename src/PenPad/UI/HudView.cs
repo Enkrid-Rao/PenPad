@@ -47,8 +47,8 @@ internal sealed class HudView : FrameworkElement
 
         // 玻璃底
         var bg = new LinearGradientBrush(
-            Color.FromArgb(0xFA, 0x1B, 0x21, 0x2D),
-            Color.FromArgb(0xFA, 0x0A, 0x0D, 0x12),
+            Color.FromArgb(0xFA, 0x1C, 0x1C, 0x1E),
+            Color.FromArgb(0xFA, 0x0E, 0x0E, 0x10),
             new Point(0, 0), new Point(0, 1));
         bg.Freeze();
         dc.DrawRoundedRectangle(bg, new Pen(new SolidColorBrush(Color.FromArgb(0x3A, 0xFF, 0xFF, 0xFF)), 1),
@@ -73,9 +73,9 @@ internal sealed class HudView : FrameworkElement
 
         // 文本
         double x = rect.X + 66;
-        var title = Text(_label, 17, Theme.TextBrush, Theme.UiBold, rect.Width - 92);
-        dc.DrawText(title, new Point(x, rect.Y + 14));
-        var sub = Text(_sub, 10.8, Theme.TextDimBrush, Theme.Ui, rect.Width - 92);
+        var title = Text(_label, 18, Theme.TextBrush, Theme.UiBold, rect.Width - 92);
+        dc.DrawText(title, new Point(x, rect.Y + 13));
+        var sub = Text(_sub, 11.5, Theme.TextDimBrush, Theme.Ui, rect.Width - 92);
         dc.DrawText(sub, new Point(x, rect.Y + 43));
 
         // 底部生命线：颜色渐变到透明，随 HUD 剩余时间收缩。

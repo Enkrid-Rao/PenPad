@@ -61,7 +61,7 @@ internal sealed class MenuOptions
     public string TextMode { get; set; } = "hover";
 
     public int TextDelayMs { get; set; } = 80;
-    public string Accent { get; set; } = "7AA2FF";
+    public string Accent { get; set; } = "0A84FF";
 }
 
 internal sealed class HudOptions
@@ -264,6 +264,9 @@ internal static class ConfigStore
             var cfg = JsonSerializer.Deserialize<AppConfig>(text, JsonOptions);
             if (cfg is null) throw new InvalidDataException("配置文件为空");
             cfg.Normalize();
+            // v2.4 的视觉基线从紫蓝改为系统蓝；只迁移旧默认值，用户自定义色不动。
+            if (string.Equals(cfg.Menu.Accent, "7AA2FF", StringComparison.OrdinalIgnoreCase))
+                cfg.Menu.Accent = "0A84FF";
             return cfg;
         }
         catch (Exception ex)

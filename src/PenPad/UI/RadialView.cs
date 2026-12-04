@@ -184,9 +184,9 @@ internal sealed class RadialView : FrameworkElement
             RadiusX = 0.55,
             RadiusY = 0.55,
         };
-        discBrush.GradientStops.Add(new GradientStop(Color.FromArgb(0xF6, 0x1B, 0x20, 0x2B), 0));
-        discBrush.GradientStops.Add(new GradientStop(Color.FromArgb(0xF2, 0x0C, 0x0F, 0x15), 0.72));
-        discBrush.GradientStops.Add(new GradientStop(Color.FromArgb(0xF2, 0x08, 0x0A, 0x0F), 1));
+        discBrush.GradientStops.Add(new GradientStop(Color.FromArgb(0xF6, 0x22, 0x22, 0x25), 0));
+        discBrush.GradientStops.Add(new GradientStop(Color.FromArgb(0xF2, 0x10, 0x10, 0x12), 0.72));
+        discBrush.GradientStops.Add(new GradientStop(Color.FromArgb(0xF2, 0x08, 0x08, 0x0A), 1));
         discBrush.Freeze();
         dc.DrawEllipse(discBrush, new Pen(new SolidColorBrush(Color.FromArgb(0x2E, 0xFF, 0xFF, 0xFF)), 1),
             new Point(cx, cy), r1 + 2, r1 + 2);
@@ -278,8 +278,8 @@ internal sealed class RadialView : FrameworkElement
             RadiusX = 0.7,
             RadiusY = 0.7,
         };
-        innerBrush.GradientStops.Add(new GradientStop(Color.FromArgb(0xFA, 0x16, 0x1B, 0x24), 0));
-        innerBrush.GradientStops.Add(new GradientStop(Color.FromArgb(0xFA, 0x08, 0x0A, 0x0F), 1));
+        innerBrush.GradientStops.Add(new GradientStop(Color.FromArgb(0xFA, 0x1C, 0x1C, 0x1F), 0));
+        innerBrush.GradientStops.Add(new GradientStop(Color.FromArgb(0xFA, 0x08, 0x08, 0x0A), 1));
         innerBrush.Freeze();
         dc.DrawEllipse(innerBrush, new Pen(new SolidColorBrush(Color.FromArgb(0x26, 0xFF, 0xFF, 0xFF)), 1),
             new Point(cx, cy), r0 - 3, r0 - 3);
@@ -297,14 +297,14 @@ internal sealed class RadialView : FrameworkElement
         }
         else
         {
-            var title = MakeText(_centerLabel, _highlight > 0 ? 16 : 14.5, Theme.TextBrush,
+            var title = MakeText(_centerLabel, _highlight > 0 ? 17 : 15.5, Theme.TextBrush,
                 _highlight > 0 ? Theme.UiBold : Theme.UiMedium, r0 * 2 - 18);
             DrawCentered(dc, title, cx, cy - (string.IsNullOrEmpty(_centerSub) ? 0 : 6));
         }
 
         if (!string.IsNullOrEmpty(_centerSub))
         {
-            var sub = MakeText(_centerSub, 9.2, Theme.TextDimBrush, Theme.Ui, r0 * 2 - 14);
+            var sub = MakeText(_centerSub, 10, Theme.TextDimBrush, Theme.Ui, r0 * 2 - 14);
             DrawCentered(dc, sub, cx, cy + 14);
         }
 
@@ -430,7 +430,7 @@ internal sealed class RadialView : FrameworkElement
                 var badgeBrush = on
                     ? new SolidColorBrush(Color.FromArgb((byte)(0x8A * labelAlpha), 0x10, 0x13, 0x18))
                     : new SolidColorBrush(Color.FromArgb((byte)(0xA0 * labelAlpha), 0x62, 0x70, 0x82));
-                var ft = MakeText(badge, 9.0, badgeBrush, Theme.UiMedium, 52);
+                var ft = MakeText(badge, 9.5, badgeBrush, Theme.UiMedium, 52);
                 var bp = PointOn(cx, cy, badgeR, midDeg);
                 DrawCentered(dc, ft, bp.X, bp.Y);
             }

@@ -5,21 +5,28 @@ namespace PenPad.UI;
 
 internal static class Theme
 {
-    public static readonly Color Bg = Color.FromArgb(0xF2, 0x0E, 0x11, 0x17);
-    public static readonly Color BgSoft = Color.FromArgb(0xE6, 0x12, 0x16, 0x20);
-    public static readonly Color Card = Color.FromArgb(0x1A, 0xFF, 0xFF, 0xFF);
-    public static readonly Color CardHover = Color.FromArgb(0x2A, 0xFF, 0xFF, 0xFF);
-    public static readonly Color Border = Color.FromArgb(0x24, 0xFF, 0xFF, 0xFF);
-    public static readonly Color Text = Color.FromArgb(0xFF, 0xF4, 0xF7, 0xFB);
-    public static readonly Color TextDim = Color.FromArgb(0xFF, 0x9A, 0xA6, 0xB8);
-    public static readonly Color TextFaint = Color.FromArgb(0xFF, 0x62, 0x70, 0x82);
-    public static readonly Color Accent = Color.FromArgb(0xFF, 0x7A, 0xA2, 0xFF);
-    public static readonly Color AccentSoft = Color.FromArgb(0xFF, 0xA9, 0xC4, 0xFF);
-    public static readonly Color Paper = Color.FromArgb(0xFF, 0xF6, 0xF1, 0xE6);
-    public static readonly Color PaperCool = Color.FromArgb(0xFF, 0xE8, 0xEE, 0xF9);
+    /// <summary>
+    /// 西文优先用 Segoe UI（Windows 上最接近 SF 的中性无衬线），中文回退到 Noto Sans SC，
+    /// 再回退到系统雅黑。不要在窗口里单独写字体，保证所有面板同一套字。
+    /// </summary>
+    public const string UiFontStack = "Segoe UI Variable Text, Segoe UI, Noto Sans SC, Microsoft YaHei UI";
+    public static readonly FontFamily UiFamily = new(UiFontStack);
+
+    public static readonly Color Bg = Color.FromArgb(0xF2, 0x10, 0x10, 0x12);
+    public static readonly Color BgSoft = Color.FromArgb(0xE6, 0x16, 0x16, 0x18);
+    public static readonly Color Card = Color.FromArgb(0x0F, 0xFF, 0xFF, 0xFF);
+    public static readonly Color CardHover = Color.FromArgb(0x1A, 0xFF, 0xFF, 0xFF);
+    public static readonly Color Border = Color.FromArgb(0x1A, 0xFF, 0xFF, 0xFF);
+    public static readonly Color Text = Color.FromArgb(0xFF, 0xF5, 0xF5, 0xF7);
+    public static readonly Color TextDim = Color.FromArgb(0xFF, 0xA1, 0xA1, 0xA6);
+    public static readonly Color TextFaint = Color.FromArgb(0xFF, 0x6E, 0x6E, 0x73);
+    public static readonly Color Accent = Color.FromArgb(0xFF, 0x0A, 0x84, 0xFF);
+    public static readonly Color AccentSoft = Color.FromArgb(0xFF, 0x5A, 0xC8, 0xFA);
+    public static readonly Color Paper = Color.FromArgb(0xFF, 0xF7, 0xF2, 0xE8);
+    public static readonly Color PaperCool = Color.FromArgb(0xFF, 0xE9, 0xEF, 0xF8);
     public static readonly Color Selected = Color.FromArgb(0xF7, 0xFF, 0xFF, 0xFF);
     public static readonly Color SelectedText = Color.FromArgb(0xFF, 0x10, 0x13, 0x18);
-    public static readonly Color Danger = Color.FromArgb(0xFF, 0xFF, 0x6B, 0x6B);
+    public static readonly Color Danger = Color.FromArgb(0xFF, 0xFF, 0x45, 0x3A);
 
     public static readonly Brush BgBrush = Freeze(new SolidColorBrush(Bg));
     public static readonly Brush BgSoftBrush = Freeze(new SolidColorBrush(BgSoft));
@@ -43,12 +50,15 @@ internal static class Theme
     public static readonly Brush GlassHoverBrush = Freeze(new LinearGradientBrush(
         Color.FromArgb(0x2C, 0xFF, 0xFF, 0xFF), Color.FromArgb(0x10, 0xFF, 0xFF, 0xFF), 90));
 
-    public static readonly Typeface Ui = new(new FontFamily("Microsoft YaHei UI, Segoe UI Variable, Segoe UI"),
+    public static readonly Typeface Ui = new(UiFamily,
         FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
-    public static readonly Typeface UiMedium = new(new FontFamily("Microsoft YaHei UI, Segoe UI Variable, Segoe UI"),
+    public static readonly Typeface UiMedium = new(UiFamily,
         FontStyles.Normal, FontWeights.Medium, FontStretches.Normal);
-    public static readonly Typeface UiBold = new(new FontFamily("Microsoft YaHei UI, Segoe UI Variable, Segoe UI"),
+    public static readonly Typeface UiBold = new(UiFamily,
         FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
+    public static readonly FontFamily MonoFamily = new("Cascadia Mono, Consolas");
+    public static readonly Typeface Mono = new(MonoFamily,
+        FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
 
     public static Brush Freeze(Brush brush)
     {

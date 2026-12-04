@@ -1,6 +1,6 @@
 # PenPad 完整使用指南
 
-> **版本**：v2.3.0（2026-12-04）
+> **版本**：v2.4.0（2026-12-04）
 > **设备**：Gaomon M7（驱动条目 `GM001_T220`，13 硬键 + 16 软键 + 2 笔侧键）  
 > **依赖**：Windows 10/11、Xournal++ **1.3.8**、Gaomon 驱动 16.x  
 > **项目**：PenPad 仓库根目录  
@@ -295,7 +295,7 @@ OneNote 档案保持原样（Alt+7/Alt+2/V/W/方向键/U/Ctrl+Z/Y/Delete），�
     "releaseTrigger": "leave",
     "textMode": "hover",
     "textDelayMs": 80,
-    "accent": "7AA2FF"
+    "accent": "0A84FF"
   },
   "hud": { "enabled": true, "durationMs": 1200, "offsetX": 30, "offsetY": 30 },
   "cycle": ["black-thin", "black-medium", "red-medium", "blue-medium", "green-medium", "orange-medium", "hl-yellow", "hl-blue"],
