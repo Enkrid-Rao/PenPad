@@ -20,7 +20,27 @@ if (Test-Path $docCheck) {
     if ($LASTEXITCODE -ne 0) { throw "文档与 default-config.json 不同步，先更新 docs/keymap.md / docs/usage-guide.md" }
 }
 
-if (Test-Path $out) { Remove-Item $out -Recurse -Force }
+# dist 里正在运行的 PenPad 会锁住自己加载的 DLL，导致删不掉旧 dist。
+# 只停掉「从 dist 启动」的实例；部署到 %LOCALAPPDATA% 的那份不受影响。
+$locked = @()
+foreach ($p in @(Get-Process -Name PenPad -ErrorAction SilentlyContinue)) {
+    $path = $null
+    try { $path = $p.Path } catch { }
+    if ($path -and $path.StartsWith($out, [System.StringComparison]::OrdinalIgnoreCase)) { $locked += $p }
+}
+if ($locked.Count -gt 0) {
+    Write-Host "停止正在运行的 PenPad（占用了 dist）：pid $($locked.Id -join ', ')"
+    $locked | Stop-Process -Force -ErrorAction SilentlyContinue
+    Start-Sleep -Milliseconds 800
+}
+
+if (Test-Path $out) {
+    try {
+        Remove-Item $out -Recurse -Force
+    } catch {
+        throw "清理 dist 失败：$($_.Exception.Message)`n如果还有 PenPad 从 dist 启动，先托盘退出再构建。"
+    }
+}
 & $dotnet publish $proj -c Release -r win-x64 --self-contained true `
     -p:PublishSingleFile=false -o $out -v:m
 if ($LASTEXITCODE -ne 0) { throw "publish failed: $LASTEXITCODE" }

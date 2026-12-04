@@ -60,9 +60,17 @@ dotnet --version
 
 # 部署到 %LOCALAPPDATA%\PenPad，并复制插件到 Xournal++ 插件目录
 .\build\deploy.ps1 -Target "$env:LOCALAPPDATA\PenPad"
+
+# 改完代码：构建 → 停旧实例 → 自检 → 启动 → 打印日志
+.\build\dev.ps1
+
+# 一键发布：给版本号和发布说明，其余自动完成
+.\build\release.ps1 -Version 2.4.2 -NotesFile docs\releases\v2.4.2.md
 ```
 
 > 单文件 WPF 发布在部分环境下会启动失败，因此正式产物采用目录版（约 160 MB，250 个文件）。这是稳定性取舍。
+
+发布由 `build\release.ps1` 负责：把版本号写进 `PenPad.csproj` / `plugin.ini` / 文档版本行 / README 下载名，把 CHANGELOG 的「未发布」转正，构建并冒烟测试后生成 `artifacts\release\PenPad-vX.Y.Z-win-x64.zip` 与 `SHA256SUMS`；确认后提交、打 tag、推送并创建 GitHub Release（`-NoGit` 只打包，`-Proxy` 让 git/gh 走代理）。`dist\` 与 `artifacts\` 已在 `.gitignore` 中，构建产物不进仓库。
 
 ## 使用
 
@@ -130,6 +138,7 @@ Gaomon 驱动 ──F12..F24 / F3 / F4──▶ PenPad.exe
 - **RawInput 兼容性**：若固件把笔报告放在 vendor collection，需要调整 `RawPenTracker.DeviceFilter`；用 `--watch-pen 10` 排查。
 - **Linux/Ubuntu 暂未支持**：WPF/Windows 专属；Ubuntu 26.04 的 Wayland-only 适配在 v3 路线中单独设计。
 - **设置窗口仍是 v2 结构**：已完成第一轮视觉整理（卡片、动效、预览摘要）；三栏信息架构会在 v3 继续重做。
+- **不要从带 Low 完整性标签的目录运行**：沙箱、安全软件、部分开发/AI 工具会给目录打低完整性标签，从这种目录启动的 PenPad 会“进程在跑但完全没效果”（写不了 `%LOCALAPPDATA%`，也发不了键给 Xournal++）。先跑 `PenPad.exe --diagnose` 看完整性级别，详见 [usage-guide §8.4](docs/usage-guide.md)。
 
 ## Roadmap
 

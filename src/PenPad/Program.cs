@@ -111,6 +111,10 @@ internal static class Program
         if (args.Contains("--test", StringComparer.OrdinalIgnoreCase))
             return SelfTest();
 
+        // 诊断：把“为什么没生效”需要的路径、权限、完整性级别一次写全，不改任何状态。
+        if (args.Contains("--diagnose", StringComparer.OrdinalIgnoreCase))
+            return Diagnose();
+
         if (args.Contains("--settings", StringComparer.OrdinalIgnoreCase))
         {
             var settingsCfg = ConfigStore.LoadOrCreate(out _);
@@ -153,6 +157,17 @@ internal static class Program
         if (!created)
         {
             Log.Write("another instance is running; exit");
+            // 以前这里静默退出：用户双击后只看到一个后台进程，却不知道旧实例还在。
+            if (args.Length == 0)
+            {
+                System.Windows.Forms.MessageBox.Show(
+                    "PenPad 已经在运行。\n\n" +
+                    "双击不会启动第二个实例。要重启，请先在托盘菜单里「退出」再启动。\n" +
+                    "托盘图标可能收在顶栏右侧的展开按钮里。",
+                    "PenPad",
+                    System.Windows.Forms.MessageBoxButtons.OK,
+                    System.Windows.Forms.MessageBoxIcon.Information);
+            }
             return 0;
         }
 
@@ -162,6 +177,19 @@ internal static class Program
         {
             PenSource.Mode = "cursor";
             Log.Write("pen source forced to cursor");
+        }
+
+        // 启动自检：写不了命令文件时圆盘再漂亮也不会在 Xournal++ 里生效，必须明说。
+        var guard = Diagnostics.CheckStartup();
+        if (guard.Message.Length > 0)
+        {
+            Log.Write("!! 启动自检失败\n" + guard.Message);
+            System.Windows.Forms.MessageBox.Show(
+                guard.Message,
+                guard.Fatal ? "PenPad · 无法生效" : "PenPad · 提醒",
+                System.Windows.Forms.MessageBoxButtons.OK,
+                guard.Fatal ? System.Windows.Forms.MessageBoxIcon.Error : System.Windows.Forms.MessageBoxIcon.Warning);
+            if (guard.Fatal) return 3;
         }
 
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
@@ -382,6 +410,17 @@ internal static class Program
             Console.Error.WriteLine(ex);
             return 1;
         }
+    }
+
+    private static int Diagnose()
+    {
+        try { Console.OutputEncoding = new System.Text.UTF8Encoding(false); } catch { }
+        var (ok, text) = Diagnostics.Report();
+        Log.Write("diagnose:\n" + text);
+        string path = Diagnostics.WriteReport();
+        Console.WriteLine(text);
+        Console.WriteLine(path.Length > 0 ? "report -> " + path : "(报告未能写入文件)");
+        return ok ? 0 : 3;
     }
 
     private static int SelfTest()

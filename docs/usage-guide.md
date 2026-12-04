@@ -334,15 +334,21 @@ OneNote 档案保持原样（Alt+7/Alt+2/V/W/方向键/U/Ctrl+Z/Y/Delete），�
 | 插件 | `%LOCALAPPDATA%\xournalpp\plugin-settings\penpad\penpad.log` |
 | 插件状态 | `%LOCALAPPDATA%\xournalpp\plugin-state\penpad\state.ini` |
 
-### 8.2 两个诊断命令
+### 8.2 三个诊断命令
 
 ```powershell
+# 一键自检：路径、写权限、完整性级别、插件是否安装、目标进程是否在跑
+%LOCALAPPDATA%\PenPad\PenPad.exe --diagnose
+
 # 按硬键/笔侧键，看实际发出的键
 %LOCALAPPDATA%\PenPad\PenPad.exe --watch-keys 10
 
 # 移动笔/按侧键，看原始 HID 报告
 %LOCALAPPDATA%\PenPad\PenPad.exe --watch-pen 10
 ```
+
+`--diagnose` 的报告会打印到控制台，同时写到 `%TEMP%\PenPad\diagnose.txt`（写不了就退到
+exe 同目录）。正常时退出码 `0`，命令目录不可写时退出码 `3`。
 
 `--watch-pen` 现在**不过滤设备**，日志里的 `dev=tablethid&Col03` 是笔；`bytes=[08 02 B1 1F 4F 69 ...]`：
 
@@ -356,6 +362,7 @@ OneNote 档案保持原样（Alt+7/Alt+2/V/W/方向键/U/Ctrl+Z/Y/Delete），�
 
 | 症状 | 先看 | 处理 |
 |---|---|---|
+| 双击后进程在跑，但完全没反应 | `--diagnose` 的“完整性级别”和“写入检查” | 级别是 `Low` 或目录不可写见 §8.4 |
 | 按硬键没反应 | `--watch-keys` 有没有对应 VK | 没有=驱动没发键/驱动未重启；有=PenPad 未前台或钩子未装 |
 | 圆盘不在笔尖 | PenPad 日志 `menu open @ pen=`；`--watch-pen` | 若 pen 值与笔实际位置不符，检查 RawInput 过滤/偏移；临时 `--cursor` |
 | 笔移动不换高亮 | `--watch-pen` 是否有 RAW 报告 | 没有报告→HID 过滤/驱动；有报告→检查 `PenSource.Get`/窗口 DPI |
@@ -364,7 +371,33 @@ OneNote 档案保持原样（Alt+7/Alt+2/V/W/方向键/U/Ctrl+Z/Y/Delete），�
 | HUD 不出现 | 配置 `hud.enabled`、日志 | 检查 `ShowHudText` 是否被调用 |
 | 设置窗口打不开/在后面 | 是否已有实例、是否被前台锁 | 重新打开；窗口会短暂 Topmost 并 Activate |
 
-### 8.4 已知限制
+### 8.4 从“低完整性”目录启动（最常见的“没生效”）
+
+有些工具会给工作目录打一个 **Low 完整性标签**（沙箱、安全软件、某些开发/AI 环境都会这么做；
+标签会**继承**到该目录下的所有文件，而且常常在工具退出之后仍然保留）。Windows 从这种目录里
+启动可执行文件时，会把整个进程降到 **Low 完整性**。低完整性进程：
+
+- 写不了 `%LOCALAPPDATA%\PenPad`（配置、日志）和 `%LOCALAPPDATA%\xournalpp\plugin-state`（命令文件）；
+- 也无法把 `Ctrl+Alt+F13` 注入到以管理员身份运行的 Xournal++（被 UIPI 拦下）。
+
+表现就是“进程在跑、托盘有图标，但圆盘和按键一点效果都没有”，而且日志里什么都看不到。
+
+判断：`PenPad.exe --diagnose` 里 `完整性级别` 是 `Low`，`[写入检查]` 全部“不可写”。
+
+处理（任选其一）：
+
+1. **把程序放到普通目录**（推荐）：`build\deploy.ps1` 会复制到 `%LOCALAPPDATA%\PenPad`，
+   从那里启动；`dist\` 只作为构建产物。
+2. **清掉该目录的低完整性标签**：需要管理员 PowerShell，
+   ```powershell
+   icacls "D:\Projects" /setintegritylevel (OI)(CI)Medium /T
+   ```
+   如果标签是某个沙箱工具加的，它下次运行可能又加回来。
+
+> PenPad 2.4.1 起，启动自检发现命令目录不可写会直接弹窗说明原因并退出，
+> 不再出现“后台在跑但软件没生效”的静默失败。
+
+### 8.5 已知限制
 
 - 笔侧键是脉冲；当前没有做“按住-松开”确认。若要做，需要读 HID byte[1] 的侧键位，尚待实笔验证。
 - RawInput 依赖驱动把笔报告放在 `tablethid` 集合；若你的固件不同，`--watch-pen` 会显示实际设备名，改 `RawPenTracker.DeviceFilter` 即可。
@@ -376,8 +409,11 @@ OneNote 档案保持原样（Alt+7/Alt+2/V/W/方向键/U/Ctrl+Z/Y/Delete），�
 ## 9. 构建、部署、升级
 
 ```powershell
-# 构建（自包含 win-x64 目录版）
+# 构建（自包含 win-x64 目录版）-> dist\
 .\build\build.ps1
+
+# 改完代码一条龙自测：构建 → 停旧实例 → 自检 → 启动 → 打印日志
+.\build\dev.ps1
 
 # 部署到 %LOCALAPPDATA%\PenPad + Xournal++ 插件目录
 .\build\deploy.ps1
@@ -385,6 +421,51 @@ OneNote 档案保持原样（Alt+7/Alt+2/V/W/方向键/U/Ctrl+Z/Y/Delete），�
 # 冒烟测试（--test + 预览图）
 .\build\test.ps1
 ```
+
+### 9.1 第一手验证改动（dev.ps1）
+
+```powershell
+.\build\dev.ps1              # 构建 + 重启，从 dist 启动
+.\build\dev.ps1 -NoBuild     # 只重启（改配置/设置后快速验证）
+.\build\dev.ps1 -Deploy      # 先部署到 %LOCALAPPDATA%\PenPad 再启动，验证真实安装形态
+.\build\dev.ps1 -NoStart     # 只构建 + 自检，不启动
+```
+
+它会先停掉正在运行的 PenPad（旧实例会占着 `dist` 里的 DLL），构建后跑一次
+`--diagnose`：写权限或命令链路有问题就直接停下并打印原因，不会让你对着一个“在跑但没生效”的进程发呆。
+启动后打印 pid、最近 12 行日志和下一步提示。
+
+> `build.ps1` 也会先停掉「从 `dist` 启动」的 PenPad，否则正在运行的程序锁住自己的 DLL，旧 `dist` 删不掉。
+
+### 9.2 一键发布（release.ps1）
+
+```powershell
+.\build\release.ps1 -Version 2.4.2 -NotesFile docs\releases\v2.4.2.md
+```
+
+只需要版本号和发布说明文件（格式参考 `docs/releases/v2.4.1.md`），脚本会依次做：
+
+1. 校验版本号、tag 是否已存在、工作区是否干净（不干净会拒绝，`-Force` 跳过）。
+2. 改版本号：`PenPad.csproj`（Version/AssemblyVersion/FileVersion）、`plugin.ini`、
+   `docs/usage-guide.md` 的版本行、README 的下载文件名。
+3. CHANGELOG：把「未发布」转成 `## vX.Y.Z — 日期`；`docs/CHANGELOG.md` 插一段摘要；
+   发布说明归档到 `docs/releases/vX.Y.Z.md`。
+4. `build.ps1` → `test.ps1`，并检查 dist 里的程序版本确实变成本次版本。
+5. 打包 `artifacts\release\PenPad-vX.Y.Z-win-x64.zip`（程序 + 插件 + README/CHANGELOG/LICENSE）
+   并生成 `SHA256SUMS-vX.Y.Z.txt`。
+6. 确认后 `git add/commit` → `git tag` → `git push` → `gh release create`（`--latest`）。
+
+常用开关：
+
+| 开关 | 作用 |
+|---|---|
+| `-NoGit` | 只出包，不 commit/tag/push/建 Release |
+| `-Yes` | 跳过第 6 步的确认提示（自动化用） |
+| `-Proxy http://127.0.0.1:7899` | 让 `git push` 和 `gh` 走代理（大文件上传更稳） |
+| `-SkipBuild` / `-SkipTests` | 复用现有 `dist` / 跳过冒烟测试 |
+| `-Title "PenPad vX — 一句话"` | 自定义 Release 标题 |
+
+> `dist\`、`artifacts\` 都在 `.gitignore` 里：构建产物和安装包不进仓库，只发布到 GitHub Releases。
 
 升级流程：
 
