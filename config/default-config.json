@@ -1,0 +1,186 @@
+{
+  "version": 1,
+  "targetProcess": "xournalpp.exe",
+  "triggers": {
+    "F3": "toggleHand",
+    "F4": "radial",
+    "F12": "radial",
+    "F13": "toggleEraser",
+    "F14": "toggleHand",
+    "F15": "toggleLasso",
+    "F16": "sizeUp",
+    "F17": "cyclePrev",
+    "F18": "toggleEraser",
+    "F19": "cycleNext",
+    "F20": "sizeDown",
+    "F21": "undo",
+    "F22": "redo",
+    "F23": "pagePrev",
+    "F24": "pageNext"
+  },
+  "menu": {
+    "outerRadius": 176,
+    "innerRadius": 62,
+    "dwellMs": 170,
+    "timeoutMs": 8000,
+    "openMs": 180,
+    "closeMs": 110,
+    "gapDeg": 1.8,
+    "showHints": false,
+    "commitMode": "click",
+    "releaseTrigger": "leave",
+    "textMode": "hover",
+    "textDelayMs": 80,
+    "accent": "7AA2FF"
+  },
+  "hud": {
+    "enabled": true,
+    "durationMs": 1200,
+    "offsetX": 30,
+    "offsetY": 30
+  },
+  "cycle": [
+    "black-thin",
+    "black-medium",
+    "red-medium",
+    "blue-medium",
+    "green-medium",
+    "orange-medium",
+    "hl-yellow",
+    "hl-blue"
+  ],
+  "presets": [
+    {
+      "id": "black-thin",
+      "label": "黑 细",
+      "tool": "pen",
+      "size": "thin",
+      "color": "111111",
+      "lineStyle": "plain",
+      "icon": "pen",
+      "inCycle": true,
+      "enabled": true
+    },
+    {
+      "id": "black-medium",
+      "label": "黑 中",
+      "tool": "pen",
+      "size": "medium",
+      "color": "111111",
+      "lineStyle": "plain",
+      "icon": "pen",
+      "inCycle": true,
+      "enabled": true
+    },
+    {
+      "id": "red-medium",
+      "label": "红 中",
+      "tool": "pen",
+      "size": "medium",
+      "color": "d32f2f",
+      "lineStyle": "plain",
+      "icon": "pen",
+      "inCycle": true,
+      "enabled": true
+    },
+    {
+      "id": "blue-medium",
+      "label": "蓝 中",
+      "tool": "pen",
+      "size": "medium",
+      "color": "1565c0",
+      "lineStyle": "plain",
+      "icon": "pen",
+      "inCycle": true,
+      "enabled": true
+    },
+    {
+      "id": "green-medium",
+      "label": "绿 中",
+      "tool": "pen",
+      "size": "medium",
+      "color": "2e7d32",
+      "lineStyle": "plain",
+      "icon": "pen",
+      "inCycle": true,
+      "enabled": true
+    },
+    {
+      "id": "orange-medium",
+      "label": "橙 中",
+      "tool": "pen",
+      "size": "medium",
+      "color": "f57c00",
+      "lineStyle": "plain",
+      "icon": "pen",
+      "inCycle": true,
+      "enabled": true
+    },
+    {
+      "id": "hl-yellow",
+      "label": "荧光黄",
+      "tool": "highlighter",
+      "size": "thick",
+      "color": "ffe082",
+      "lineStyle": "plain",
+      "icon": "highlighter",
+      "inCycle": true,
+      "enabled": true
+    },
+    {
+      "id": "hl-blue",
+      "label": "荧光蓝",
+      "tool": "highlighter",
+      "size": "thick",
+      "color": "81d4fa",
+      "lineStyle": "plain",
+      "icon": "highlighter",
+      "inCycle": true,
+      "enabled": true
+    },
+    {
+      "id": "eraser",
+      "label": "橡皮",
+      "tool": "eraser",
+      "size": "medium",
+      "color": "ffffff",
+      "lineStyle": "plain",
+      "icon": "eraser",
+      "inCycle": false,
+      "enabled": true
+    },
+    {
+      "id": "hand",
+      "label": "手型",
+      "tool": "hand",
+      "size": "medium",
+      "color": "8fa8d8",
+      "lineStyle": "plain",
+      "icon": "hand",
+      "inCycle": false,
+      "enabled": true
+    },
+    {
+      "id": "lasso",
+      "label": "圈选",
+      "tool": "selectRegion",
+      "size": "medium",
+      "color": "b8c4d8",
+      "lineStyle": "plain",
+      "icon": "lasso",
+      "inCycle": false,
+      "enabled": true
+    },
+    {
+      "id": "laser",
+      "label": "激光",
+      "tool": "laser",
+      "size": "medium",
+      "color": "ff5252",
+      "lineStyle": "plain",
+      "icon": "laser",
+      "inCycle": false,
+      "enabled": true
+    }
+  ]
+}

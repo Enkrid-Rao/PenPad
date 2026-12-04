@@ -1,0 +1,34 @@
+// WPF + WinForms 同时开启时，System.Drawing / System.Windows.Forms 会带进大量同名类型。
+// 统一用 WPF 类型，避免每个文件都写一长串别名。
+global using System.IO;
+global using Color = System.Windows.Media.Color;
+global using Brush = System.Windows.Media.Brush;
+global using Brushes = System.Windows.Media.Brushes;
+global using Pen = System.Windows.Media.Pen;
+global using Point = System.Windows.Point;
+global using Size = System.Windows.Size;
+global using Rect = System.Windows.Rect;
+global using FontFamily = System.Windows.Media.FontFamily;
+global using FontStyles = System.Windows.FontStyles;
+global using FontWeights = System.Windows.FontWeights;
+global using FontStretches = System.Windows.FontStretches;
+global using FlowDirection = System.Windows.FlowDirection;
+global using HorizontalAlignment = System.Windows.HorizontalAlignment;
+global using VerticalAlignment = System.Windows.VerticalAlignment;
+global using Orientation = System.Windows.Controls.Orientation;
+global using Application = System.Windows.Application;
+global using MessageBox = System.Windows.MessageBox;
+global using Clipboard = System.Windows.Clipboard;
+global using Button = System.Windows.Controls.Button;
+global using TextBox = System.Windows.Controls.TextBox;
+global using ComboBox = System.Windows.Controls.ComboBox;
+global using CheckBox = System.Windows.Controls.CheckBox;
+global using RadioButton = System.Windows.Controls.RadioButton;
+global using Slider = System.Windows.Controls.Slider;
+global using ListBox = System.Windows.Controls.ListBox;
+global using TabItem = System.Windows.Controls.TabItem;
+global using TabControl = System.Windows.Controls.TabControl;
+global using Keys = PenPad.Core.Keys;
+global using Path = System.IO.Path;
+global using File = System.IO.File;
+global using Directory = System.IO.Directory;

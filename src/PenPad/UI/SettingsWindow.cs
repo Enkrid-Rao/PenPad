@@ -1,0 +1,1174 @@
+using System.Diagnostics;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Effects;
+using System.Windows.Shapes;
+using PenPad.Core;
+
+namespace PenPad.UI;
+
+/// <summary>
+/// 深色侧边栏设置窗口：左侧导航，右侧页面；笔盘页带实时圆盘预览。
+/// </summary>
+internal sealed class SettingsWindow : Window
+{
+    private const string ProjectUrl = "https://github.com/Enkrid-Rao/PenPad";
+    private const string DocsUrl = ProjectUrl + "/blob/main/docs/usage-guide.md";
+
+    private sealed class TriggerRow
+    {
+        public Grid Root = null!;
+        public TextBox Key = null!;
+        public TextBox Action = null!;
+    }
+
+    private readonly AppConfig _cfg;
+    private readonly ListBox _presetList = new();
+    private readonly RadialView _preview = new();
+    private readonly TextBox _label = new();
+    private readonly TextBox _tool = new();
+    private readonly TextBox _size = new();
+    private readonly TextBox _color = new();
+    private readonly TextBox _style = new();
+    private readonly CheckBox _inCycle = new();
+    private readonly CheckBox _enabled = new();
+    private readonly TextBox _target = new();
+    private readonly StackPanel _triggerPanel = new();
+    private readonly List<TriggerRow> _triggerRows = new();
+    private readonly ContentControl _pageHost = new();
+    private readonly TextBlock _status = new();
+    private readonly List<Button> _navButtons = new();
+    private readonly List<UIElement> _pages = new();
+    private readonly Slider _dwell = new();
+    private readonly Slider _timeout = new();
+    private readonly Slider _hudMs = new();
+    private readonly Slider _openMs = new();
+    private readonly Slider _textDelay = new();
+    private readonly TextBlock _dwellValue = new();
+    private readonly TextBlock _timeoutValue = new();
+    private readonly TextBlock _hudValue = new();
+    private readonly TextBlock _openValue = new();
+    private readonly TextBlock _textDelayValue = new();
+    private readonly RadioButton _commitClick = new() { Content = "点击选取", GroupName = "commit" };
+    private readonly RadioButton _commitRelease = new() { Content = "松开选取", GroupName = "commit" };
+    private readonly RadioButton _commitSecond = new() { Content = "再按一次", GroupName = "commit" };
+    private readonly RadioButton _commitDwell = new() { Content = "停留选取", GroupName = "commit" };
+    private readonly RadioButton _releaseLeave = new() { Content = "离开板", GroupName = "release" };
+    private readonly RadioButton _releaseTip = new() { Content = "抬笔", GroupName = "release" };
+    private readonly RadioButton _releaseBoth = new() { Content = "两者", GroupName = "release" };
+    private readonly RadioButton _textHover = new() { Content = "仅当前", GroupName = "text" };
+    private readonly RadioButton _textAlways = new() { Content = "全部", GroupName = "text" };
+    private readonly RadioButton _textNever = new() { Content = "不显示", GroupName = "text" };
+    private readonly CheckBox _showHints = new() { Content = "显示中心提示" };
+    private readonly TextBox _accent = new();
+    private readonly TextBlock _stateText = new();
+    private int _selected = -1;
+    private bool _loading;
+
+    public event Action? Saved;
+
+    public SettingsWindow(AppConfig cfg)
+    {
+        _cfg = cfg;
+        Title = "PenPad 设置";
+        Width = 1180;
+        Height = 740;
+        MinWidth = 1000;
+        MinHeight = 620;
+        WindowStyle = WindowStyle.None;
+        AllowsTransparency = true;
+        Background = Brushes.Transparent;
+        ResizeMode = ResizeMode.NoResize;
+        WindowStartupLocation = WindowStartupLocation.Manual;
+        FontFamily = new FontFamily("Microsoft YaHei UI");
+        Foreground = new SolidColorBrush(Color.FromRgb(0xE8, 0xEE, 0xF8));
+
+        Resources.Add(typeof(TextBox), DarkTextBoxStyle());
+        Resources.Add(typeof(ListBoxItem), DarkListItemStyle());
+        Content = BuildShell();
+        LoadAll();
+
+        Loaded += (_, _) =>
+        {
+            CenterOnPrimary();
+            AnimateIn();
+            // 从托盘/独立进程打开时，Windows 前台锁可能让窗口停在 Xournal++ 后面；
+            // 短暂置顶并激活，350ms 后恢复普通窗口。
+            Topmost = true;
+            Activate();
+            var timer = new System.Windows.Threading.DispatcherTimer
+            {
+                Interval = TimeSpan.FromMilliseconds(350),
+            };
+            timer.Tick += (_, _) =>
+            {
+                timer.Stop();
+                Topmost = false;
+            };
+            timer.Start();
+        };
+    }
+
+    // ------------------------------------------------------------ 外壳
+
+    private UIElement BuildShell()
+    {
+        var root = new Grid();
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(52) });
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(58) });
+
+        var shell = new Border
+        {
+            Background = new SolidColorBrush(Color.FromRgb(0x0E, 0x11, 0x17)),
+            BorderBrush = new SolidColorBrush(Color.FromRgb(0x2A, 0x33, 0x42)),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(20),
+            Effect = new DropShadowEffect
+            {
+                BlurRadius = 34,
+                ShadowDepth = 8,
+                Opacity = 0.42,
+                Color = Colors.Black,
+            },
+        };
+        Grid.SetRowSpan(shell, 3);
+        root.Children.Add(shell);
+
+        // header
+        var header = new Grid { Margin = new Thickness(22, 0, 14, 0) };
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        header.MouseLeftButtonDown += (_, e) =>
+        {
+            if (e.ButtonState == System.Windows.Input.MouseButtonState.Pressed) DragMove();
+        };
+
+        var brand = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        var dot = new Ellipse
+        {
+            Width = 9,
+            Height = 9,
+            Fill = new SolidColorBrush(Color.FromRgb(0x7A, 0xA2, 0xFF)),
+            Margin = new Thickness(0, 0, 10, 0),
+        };
+        brand.Children.Add(dot);
+        brand.Children.Add(new TextBlock
+        {
+            Text = "PenPad",
+            FontSize = 15,
+            FontWeight = FontWeights.SemiBold,
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        brand.Children.Add(new TextBlock
+        {
+            Text = "  数位板径向笔盘",
+            FontSize = 11,
+            Foreground = new SolidColorBrush(Color.FromRgb(0x7A, 0x88, 0x9C)),
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        header.Children.Add(brand);
+
+        var winButtons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        winButtons.Children.Add(WindowButton("—", () => WindowState = WindowState.Minimized));
+        winButtons.Children.Add(WindowButton("×", Close));
+        Grid.SetColumn(winButtons, 1);
+        header.Children.Add(winButtons);
+        Grid.SetRow(header, 0);
+        root.Children.Add(header);
+
+        // body: sidebar + page host
+        var body = new Grid { Margin = new Thickness(14, 0, 14, 0) };
+        body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(182) });
+        body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+        var sidebar = new Border
+        {
+            Background = new SolidColorBrush(Color.FromRgb(0x0B, 0x0E, 0x14)),
+            CornerRadius = new CornerRadius(14),
+            Padding = new Thickness(10),
+            Margin = new Thickness(0, 0, 12, 0),
+        };
+        var sidebarStack = new StackPanel();
+        sidebarStack.Children.Add(new TextBlock
+        {
+            Text = "设置",
+            FontSize = 10,
+            Foreground = new SolidColorBrush(Color.FromRgb(0x6C, 0x7A, 0x8E)),
+            Margin = new Thickness(10, 6, 0, 8),
+        });
+        string[] names = { "笔盘", "按键", "行为", "驱动", "诊断", "关于" };
+        for (int i = 0; i < names.Length; i++)
+        {
+            int idx = i;
+            var b = NavButton(names[i]);
+            b.Click += (_, _) => ShowPage(idx);
+            _navButtons.Add(b);
+            sidebarStack.Children.Add(b);
+        }
+        sidebarStack.Children.Add(new TextBlock
+        {
+            Text = "v2.0 · Xournal++ 1.3.8",
+            FontSize = 10,
+            Foreground = new SolidColorBrush(Color.FromRgb(0x55, 0x62, 0x74)),
+            Margin = new Thickness(10, 22, 0, 0),
+        });
+        sidebar.Child = sidebarStack;
+        body.Children.Add(sidebar);
+
+        _pageHost.Margin = new Thickness(0, 0, 0, 0);
+        Grid.SetColumn(_pageHost, 1);
+        body.Children.Add(_pageHost);
+        Grid.SetRow(body, 1);
+        root.Children.Add(body);
+
+        // footer
+        var footer = new Grid { Margin = new Thickness(22, 0, 22, 0) };
+        footer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        _status.Text = "修改后点击「保存并应用」；配置会写入 %LOCALAPPDATA%\\PenPad\\config.json";
+        _status.FontSize = 10.5;
+        _status.Foreground = new SolidColorBrush(Color.FromRgb(0x6C, 0x7A, 0x8E));
+        _status.VerticalAlignment = VerticalAlignment.Center;
+        footer.Children.Add(_status);
+
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        buttons.Children.Add(MakeButton("取消", false, Close));
+        var save = MakeButton("保存并应用", true, SaveAll);
+        save.MinWidth = 112;
+        buttons.Children.Add(save);
+        Grid.SetColumn(buttons, 1);
+        footer.Children.Add(buttons);
+        Grid.SetRow(footer, 2);
+        root.Children.Add(footer);
+
+        _pages.Add(BuildPresetPage());
+        _pages.Add(BuildTriggerPage());
+        _pages.Add(BuildBehaviorPage());
+        _pages.Add(BuildDriverPage());
+        _pages.Add(BuildDiagnosticsPage());
+        _pages.Add(BuildAboutPage());
+        ShowPage(0);
+
+        return root;
+    }
+
+    private Button WindowButton(string text, Action click)
+    {
+        var b = new Button
+        {
+            Content = text,
+            Width = 34,
+            Height = 28,
+            Margin = new Thickness(4, 0, 0, 0),
+            Background = Brushes.Transparent,
+            BorderBrush = Brushes.Transparent,
+            Foreground = new SolidColorBrush(Color.FromRgb(0x9A, 0xA6, 0xB8)),
+            FontSize = 14,
+            Template = FlatButtonTemplate(),
+        };
+        b.Click += (_, _) => click();
+        return b;
+    }
+
+    private Button NavButton(string text)
+    {
+        var b = new Button
+        {
+            Content = text,
+            Height = 36,
+            Margin = new Thickness(0, 2, 0, 2),
+            Padding = new Thickness(12, 0, 12, 0),
+            HorizontalContentAlignment = HorizontalAlignment.Left,
+            Background = Brushes.Transparent,
+            BorderBrush = Brushes.Transparent,
+            Foreground = new SolidColorBrush(Color.FromRgb(0x9A, 0xA6, 0xB8)),
+            FontSize = 12.5,
+            Template = FlatButtonTemplate(),
+        };
+        return b;
+    }
+
+    private void ShowPage(int index)
+    {
+        if (index < 0 || index >= _pages.Count) return;
+        _pageHost.Content = _pages[index];
+        for (int i = 0; i < _navButtons.Count; i++)
+        {
+            bool on = i == index;
+            _navButtons[i].Background = on
+                ? new SolidColorBrush(Color.FromRgb(0x1A, 0x25, 0x3A))
+                : Brushes.Transparent;
+            _navButtons[i].Foreground = on
+                ? new SolidColorBrush(Color.FromRgb(0xF4, 0xF7, 0xFB))
+                : new SolidColorBrush(Color.FromRgb(0x9A, 0xA6, 0xB8));
+        }
+    }
+
+    // ------------------------------------------------------------ 笔盘页
+
+    private UIElement BuildPresetPage()
+    {
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(232) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(292) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+        // list
+        var listCard = Card();
+        var listStack = new StackPanel();
+        listStack.Children.Add(SectionTitle("预设"));
+        _presetList.Background = Brushes.Transparent;
+        _presetList.BorderThickness = new Thickness(0);
+        _presetList.Height = 436;
+        _presetList.ItemTemplate = PresetItemTemplate();
+        _presetList.SelectionChanged += (_, _) => LoadSelectedPreset();
+        listStack.Children.Add(_presetList);
+
+        var buttons = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
+        buttons.Children.Add(SmallButton("+ 新增", AddPreset));
+        buttons.Children.Add(SmallButton("− 删除", RemovePreset));
+        buttons.Children.Add(SmallButton("↑", () => MovePreset(-1)));
+        buttons.Children.Add(SmallButton("↓", () => MovePreset(1)));
+        listStack.Children.Add(buttons);
+        listCard.Child = listStack;
+        Grid.SetColumn(listCard, 0);
+        grid.Children.Add(listCard);
+
+        // editor
+        var editCard = Card();
+        var edit = new StackPanel();
+        edit.Children.Add(SectionTitle("当前预设"));
+        edit.Children.Add(Field("名称", _label));
+        edit.Children.Add(Field("工具", _tool));
+        edit.Children.Add(Field("粗细", _size));
+        edit.Children.Add(Field("颜色", _color));
+        edit.Children.Add(Field("线型", _style));
+        var checks = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
+        _inCycle.Content = "左右循环";
+        _enabled.Content = "启用";
+        _inCycle.Foreground = _enabled.Foreground = new SolidColorBrush(Color.FromRgb(0xC8, 0xD4, 0xEA));
+        _inCycle.Margin = new Thickness(0, 0, 16, 0);
+        checks.Children.Add(_inCycle);
+        checks.Children.Add(_enabled);
+        edit.Children.Add(checks);
+        edit.Children.Add(SmallButton("应用修改", () =>
+        {
+            ApplySelectedPreset();
+            RefreshPreview();
+        }));
+        edit.Children.Add(new TextBlock
+        {
+            Text = "工具：pen / highlighter / eraser / hand / selectRegion / selectRect / text / laser\n" +
+                   "粗细：veryThin / thin / medium / thick / veryThick\n颜色：6 位十六进制，不带 #",
+            FontSize = 10.5,
+            Foreground = new SolidColorBrush(Color.FromRgb(0x6C, 0x7A, 0x8E)),
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 12, 0, 0),
+            LineHeight = 17,
+        });
+        editCard.Child = edit;
+        Grid.SetColumn(editCard, 1);
+        grid.Children.Add(editCard);
+
+        // live preview
+        var previewCard = Card();
+        var previewStack = new StackPanel();
+        previewStack.Children.Add(SectionTitle("实时预览"));
+        var previewFrame = new Border
+        {
+            Background = new SolidColorBrush(Color.FromRgb(0x08, 0x0A, 0x0F)),
+            CornerRadius = new CornerRadius(14),
+            Padding = new Thickness(2),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Margin = new Thickness(0, 4, 0, 0),
+        };
+        _preview.Width = 380;
+        _preview.Height = 380;
+        _preview.HorizontalAlignment = HorizontalAlignment.Center;
+        _preview.MouseLeftButtonDown += (_, e) =>
+        {
+            var p = e.GetPosition(_preview);
+            int hit = _preview.HitTestLocal(p.X, p.Y);
+            if (hit > 0 && hit <= _cfg.Presets.Count) _presetList.SelectedIndex = hit - 1;
+        };
+        previewFrame.Child = _preview;
+        previewStack.Children.Add(previewFrame);
+        previewStack.Children.Add(new TextBlock
+        {
+            Text = "点击扇区可选中对应预设；预览会随预设变化更新。",
+            FontSize = 10.5,
+            Foreground = new SolidColorBrush(Color.FromRgb(0x6C, 0x7A, 0x8E)),
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(2, 12, 0, 0),
+        });
+        previewCard.Child = previewStack;
+        Grid.SetColumn(previewCard, 2);
+        grid.Children.Add(previewCard);
+
+        return grid;
+    }
+
+    private DataTemplate PresetItemTemplate()
+    {
+        var sp = new FrameworkElementFactory(typeof(StackPanel));
+        sp.SetValue(StackPanel.OrientationProperty, Orientation.Horizontal);
+
+        var dot = new FrameworkElementFactory(typeof(Ellipse));
+        dot.SetValue(Ellipse.WidthProperty, 10.0);
+        dot.SetValue(Ellipse.HeightProperty, 10.0);
+        dot.SetValue(Ellipse.MarginProperty, new Thickness(0, 0, 9, 0));
+        dot.SetValue(Ellipse.VerticalAlignmentProperty, VerticalAlignment.Center);
+        dot.SetValue(Shape.FillProperty, new System.Windows.Data.Binding("SwatchBrush"));
+        sp.AppendChild(dot);
+
+        var text = new FrameworkElementFactory(typeof(TextBlock));
+        text.SetValue(TextBlock.TextProperty, new System.Windows.Data.Binding("Label"));
+        text.SetValue(TextBlock.FontSizeProperty, 12.0);
+        text.SetValue(TextBlock.VerticalAlignmentProperty, VerticalAlignment.Center);
+        sp.AppendChild(text);
+
+        var tool = new FrameworkElementFactory(typeof(TextBlock));
+        tool.SetValue(TextBlock.TextProperty, new System.Windows.Data.Binding("Tool"));
+        tool.SetValue(TextBlock.FontSizeProperty, 9.5);
+        tool.SetValue(TextBlock.ForegroundProperty, new SolidColorBrush(Color.FromRgb(0x6C, 0x7A, 0x8E)));
+        tool.SetValue(TextBlock.MarginProperty, new Thickness(8, 1, 0, 0));
+        tool.SetValue(TextBlock.VerticalAlignmentProperty, VerticalAlignment.Center);
+        sp.AppendChild(tool);
+
+        return new DataTemplate { VisualTree = sp };
+    }
+
+    // ------------------------------------------------------------ 按键页
+
+    private UIElement BuildTriggerPage()
+    {
+        var card = Card();
+        var stack = new StackPanel();
+        stack.Children.Add(SectionTitle("按键映射"));
+        stack.Children.Add(new TextBlock
+        {
+            Text = "一行一个触发键。键支持 F12、Ctrl+Alt+PageUp、F3 等；右侧是动作名。",
+            FontSize = 10.5,
+            Foreground = new SolidColorBrush(Color.FromRgb(0x6C, 0x7A, 0x8E)),
+            Margin = new Thickness(0, 0, 0, 10),
+        });
+        _triggerPanel.Margin = new Thickness(0, 2, 0, 0);
+        var scroll = new ScrollViewer
+        {
+            Content = _triggerPanel,
+            Height = 420,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+        };
+        stack.Children.Add(scroll);
+        stack.Children.Add(SmallButton("+ 新增映射", () => AddTriggerRow("F12", "radial")));
+        stack.Children.Add(new TextBlock
+        {
+            Text = "动作参考：radial, toggleEraser, toggleHand, toggleLasso, cyclePrev, cycleNext, sizeUp, sizeDown, " +
+                   "undo, redo, pagePrev, pageNext, zoomIn, zoomOut, zoomFit, zoom100, save, laser, highlighter, text, " +
+                   "insertPage, deletePage, layerNext, layerPrev, fullscreen, screenshot, settings, pause",
+            FontSize = 10,
+            Foreground = new SolidColorBrush(Color.FromRgb(0x6C, 0x7A, 0x8E)),
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 12, 0, 0),
+            LineHeight = 16,
+        });
+        card.Child = stack;
+        return card;
+    }
+
+    private void AddTriggerRow(string key, string action)
+    {
+        var row = new Grid { Margin = new Thickness(0, 2, 0, 2) };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(180) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(36) });
+
+        var keyBox = new TextBox { Text = key, Margin = new Thickness(0, 0, 8, 0) };
+        var actBox = new TextBox { Text = action, Margin = new Thickness(0, 0, 6, 0) };
+        Grid.SetColumn(keyBox, 0);
+        Grid.SetColumn(actBox, 1);
+        row.Children.Add(keyBox);
+        row.Children.Add(actBox);
+
+        var del = new Button
+        {
+            Content = "×",
+            Width = 28,
+            Height = 28,
+            Background = new SolidColorBrush(Color.FromRgb(0x1A, 0x21, 0x2E)),
+            Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0x8A, 0x80)),
+            BorderBrush = new SolidColorBrush(Color.FromRgb(0x2A, 0x33, 0x42)),
+            Template = FlatButtonTemplate(),
+        };
+        Grid.SetColumn(del, 2);
+        row.Children.Add(del);
+
+        var tr = new TriggerRow { Root = row, Key = keyBox, Action = actBox };
+        del.Click += (_, _) =>
+        {
+            _triggerPanel.Children.Remove(row);
+            _triggerRows.Remove(tr);
+        };
+        _triggerRows.Add(tr);
+        _triggerPanel.Children.Add(row);
+    }
+
+    // ------------------------------------------------------------ 行为页
+
+    private UIElement BuildBehaviorPage()
+    {
+        var card = Card();
+        var stack = new StackPanel();
+        stack.Children.Add(SectionTitle("行为与视觉"));
+        stack.Children.Add(Field("目标进程", _target));
+
+        stack.Children.Add(ChoiceTitle("选取方式"));
+        var commitWrap = new WrapPanel { Margin = new Thickness(0, 0, 0, 4) };
+        foreach (var rb in new[] { _commitClick, _commitRelease, _commitSecond, _commitDwell })
+        {
+            StyleRadio(rb);
+            commitWrap.Children.Add(rb);
+        }
+        stack.Children.Add(commitWrap);
+        stack.Children.Add(Hint("点击：点击扇区/中心/打开键/笔侧键 1 确认。松开：笔离开板或抬笔时确认（需 HID 在板范围位）。"));
+
+        stack.Children.Add(ChoiceTitle("松开的判定"));
+        var releaseWrap = new WrapPanel { Margin = new Thickness(0, 0, 0, 4) };
+        foreach (var rb in new[] { _releaseLeave, _releaseTip, _releaseBoth })
+        {
+            StyleRadio(rb);
+            releaseWrap.Children.Add(rb);
+        }
+        stack.Children.Add(releaseWrap);
+        stack.Children.Add(Hint("离开板：HID byte[1] 的 in-range 位从 1 变 0；抬笔：笔尖位从 1 变 0。"));
+
+        stack.Children.Add(ChoiceTitle("扇区文字"));
+        var textWrap = new WrapPanel { Margin = new Thickness(0, 0, 0, 4) };
+        foreach (var rb in new[] { _textHover, _textAlways, _textNever })
+        {
+            StyleRadio(rb);
+            textWrap.Children.Add(rb);
+        }
+        stack.Children.Add(textWrap);
+        stack.Children.Add(SliderRow("文字出现延迟", 0, 400, _textDelay, _textDelayValue, "ms"));
+        _showHints.Foreground = new SolidColorBrush(Color.FromRgb(0xC8, 0xD4, 0xEA));
+        _showHints.Margin = new Thickness(0, 4, 0, 0);
+        stack.Children.Add(_showHints);
+
+        stack.Children.Add(SliderRow("停留确认", 80, 500, _dwell, _dwellValue, "ms"));
+        stack.Children.Add(SliderRow("圆盘超时", 2000, 15000, _timeout, _timeoutValue, "ms"));
+        stack.Children.Add(SliderRow("HUD 时长", 400, 3000, _hudMs, _hudValue, "ms"));
+        stack.Children.Add(SliderRow("开启动画", 60, 400, _openMs, _openValue, "ms"));
+        stack.Children.Add(Field("强调色", _accent));
+        var swatches = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
+        foreach (var hex in new[] { "7AA2FF", "8FD3FF", "A8E6B0", "FFD166", "FF8A80", "C7A6FF" })
+        {
+            string h = hex;
+            var b = new Button
+            {
+                Width = 26,
+                Height = 26,
+                Margin = new Thickness(0, 0, 8, 0),
+                Background = new SolidColorBrush(Theme.ParseColor(h, Theme.Accent)),
+                BorderBrush = new SolidColorBrush(Color.FromArgb(0x60, 0xFF, 0xFF, 0xFF)),
+                BorderThickness = new Thickness(1),
+                Template = FlatButtonTemplate(),
+            };
+            b.Click += (_, _) => _accent.Text = h;
+            swatches.Children.Add(b);
+        }
+        stack.Children.Add(swatches);
+        stack.Children.Add(new TextBlock
+        {
+            Text = "强调色影响圆盘外圈、进度环和当前预设小点；停留时间越短换笔越快，越长越不容易误触。",
+            FontSize = 10.5,
+            Foreground = new SolidColorBrush(Color.FromRgb(0x6C, 0x7A, 0x8E)),
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 14, 0, 0),
+            LineHeight = 17,
+        });
+        card.Child = stack;
+        return new ScrollViewer
+        {
+            Content = card,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+        };
+    }
+
+    // ------------------------------------------------------------ 驱动 / 诊断 / 关于
+
+    private UIElement BuildDriverPage()
+    {
+        var card = Card();
+        var stack = new StackPanel();
+        stack.Children.Add(SectionTitle("Gaomon 驱动"));
+        stack.Children.Add(Info("设备", "Gaomon M7 · GM001_T220 · 13 硬键 + 16 软键"));
+        stack.Children.Add(Info("Xournal++ 档案", "F12–F24；笔侧键 F3/F4；软键带默认关闭"));
+        stack.Children.Add(Info("配置文件", Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData) + "\\GAOMON\\data\\EKeySetting.dt"));
+        bool driver = Process.GetProcessesByName("GaomonTablet").Length > 0;
+        stack.Children.Add(Info("驱动状态", driver ? "GaomonTablet 正在运行" : "GaomonTablet 未运行"));
+        var buttons = new WrapPanel { Margin = new Thickness(0, 16, 0, 0) };
+        buttons.Children.Add(SmallButton("打开驱动配置目录", () => OpenFolder(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData) + "\\GAOMON\\data")));
+        buttons.Children.Add(SmallButton("复制应用命令", () => Copy("python build\\apply_driver_config.py")));
+        buttons.Children.Add(SmallButton("复制回滚说明", () => Copy("见 docs\\driver-config.md")));
+        stack.Children.Add(buttons);
+        stack.Children.Add(new TextBlock
+        {
+            Text = "注意：改驱动前必须先退出 GaomonTablet（它会带走 TabletDriver/TabletServer），改完再启动；" +
+                   "不要用驱动运行时的 UI 覆盖外部修改。",
+            FontSize = 10.5,
+            Foreground = new SolidColorBrush(Color.FromRgb(0x6C, 0x7A, 0x8E)),
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 14, 0, 0),
+            LineHeight = 17,
+        });
+        card.Child = stack;
+        return card;
+    }
+
+    private UIElement BuildDiagnosticsPage()
+    {
+        var card = Card();
+        var stack = new StackPanel();
+        stack.Children.Add(SectionTitle("诊断"));
+        stack.Children.Add(new TextBlock
+        {
+            Text = "遇到“按了没反应 / 圆盘不在笔尖 / 笔不能选”时，先跑这两个诊断，把日志末尾发我。",
+            FontSize = 10.5,
+            Foreground = new SolidColorBrush(Color.FromRgb(0x6C, 0x7A, 0x8E)),
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 0, 0, 12),
+        });
+        var buttons = new WrapPanel();
+        var appExe = Path.Combine(AppContext.BaseDirectory, "PenPad.exe");
+        buttons.Children.Add(SmallButton("复制 --watch-keys 命令", () => Copy($"\"{appExe}\" --watch-keys 10")));
+        buttons.Children.Add(SmallButton("复制 --watch-pen 命令", () => Copy($"\"{appExe}\" --watch-pen 10")));
+        buttons.Children.Add(SmallButton("打开 PenPad 日志", () => OpenFile(Log.Path)));
+        buttons.Children.Add(SmallButton("打开插件日志", () => OpenFile(ConfigStore.PluginConfigDir + "\\penpad.log")));
+        buttons.Children.Add(SmallButton("打开 state.ini", () => OpenFile(ConfigStore.PluginStatePath)));
+        buttons.Children.Add(SmallButton("刷新状态", RefreshState));
+        stack.Children.Add(buttons);
+        _stateText.FontFamily = new FontFamily("Consolas");
+        _stateText.FontSize = 11;
+        _stateText.Foreground = new SolidColorBrush(Color.FromRgb(0xB8, 0xC4, 0xD8));
+        _stateText.Margin = new Thickness(0, 16, 0, 0);
+        _stateText.Text = "点击「刷新状态」读取 Xournal++ 插件写回的 state.ini。";
+        stack.Children.Add(_stateText);
+        card.Child = stack;
+        return card;
+    }
+
+    private UIElement BuildAboutPage()
+    {
+        var card = Card();
+        var stack = new StackPanel();
+        stack.Children.Add(SectionTitle("PenPad v2"));
+        stack.Children.Add(new TextBlock
+        {
+            Text = "基于 XpPenPad 重写的数位板径向笔盘，面向 Xournal++ 1.3.8。\n" +
+                   "单命令插件协议：PenPad 写 command.txt + Ctrl+Alt+F13，插件执行后写 state.ini。\n" +
+                   "MIT License；项目主页：" + ProjectUrl,
+            FontSize = 12,
+            Foreground = new SolidColorBrush(Color.FromRgb(0xC8, 0xD4, 0xEA)),
+            TextWrapping = TextWrapping.Wrap,
+            LineHeight = 21,
+        });
+        var buttons = new WrapPanel { Margin = new Thickness(0, 18, 0, 0) };
+        buttons.Children.Add(SmallButton("打开应用目录", () => OpenFolder(AppContext.BaseDirectory)));
+        buttons.Children.Add(SmallButton("打开项目主页", () => OpenUrl(ProjectUrl)));
+        buttons.Children.Add(SmallButton("打开使用指南", () => OpenUrl(DocsUrl)));
+        buttons.Children.Add(SmallButton("反馈问题", () => OpenUrl(ProjectUrl + "/issues")));
+        stack.Children.Add(buttons);
+        card.Child = stack;
+        return card;
+    }
+
+    // ------------------------------------------------------------ 数据
+
+    private void LoadAll()
+    {
+        _loading = true;
+        _target.Text = _cfg.TargetProcess;
+        _dwell.Minimum = 80; _dwell.Maximum = 500; _dwell.Value = _cfg.Menu.DwellMs;
+        _timeout.Minimum = 2000; _timeout.Maximum = 15000; _timeout.Value = _cfg.Menu.TimeoutMs;
+        _hudMs.Minimum = 400; _hudMs.Maximum = 3000; _hudMs.Value = _cfg.Hud.DurationMs;
+        _openMs.Minimum = 60; _openMs.Maximum = 400; _openMs.Value = _cfg.Menu.OpenMs;
+        _textDelay.Minimum = 0; _textDelay.Maximum = 400; _textDelay.Value = _cfg.Menu.TextDelayMs;
+        _dwell.ValueChanged += (_, _) => _dwellValue.Text = ((int)_dwell.Value) + " ms";
+        _timeout.ValueChanged += (_, _) => _timeoutValue.Text = ((int)_timeout.Value) + " ms";
+        _hudMs.ValueChanged += (_, _) => _hudValue.Text = ((int)_hudMs.Value) + " ms";
+        _openMs.ValueChanged += (_, _) => _openValue.Text = ((int)_openMs.Value) + " ms";
+        _textDelay.ValueChanged += (_, _) => _textDelayValue.Text = ((int)_textDelay.Value) + " ms";
+        _dwellValue.Text = ((int)_dwell.Value) + " ms";
+        _timeoutValue.Text = ((int)_timeout.Value) + " ms";
+        _hudValue.Text = ((int)_hudMs.Value) + " ms";
+        _openValue.Text = ((int)_openMs.Value) + " ms";
+        _textDelayValue.Text = ((int)_textDelay.Value) + " ms";
+        _accent.Text = _cfg.Menu.Accent;
+
+        _commitClick.IsChecked = _cfg.Menu.CommitMode == "click";
+        _commitRelease.IsChecked = _cfg.Menu.CommitMode == "release";
+        _commitSecond.IsChecked = _cfg.Menu.CommitMode == "secondpress";
+        _commitDwell.IsChecked = _cfg.Menu.CommitMode == "dwell";
+        _releaseLeave.IsChecked = _cfg.Menu.ReleaseTrigger == "leave";
+        _releaseTip.IsChecked = _cfg.Menu.ReleaseTrigger == "tipup";
+        _releaseBoth.IsChecked = _cfg.Menu.ReleaseTrigger == "both";
+        _textHover.IsChecked = _cfg.Menu.TextMode == "hover";
+        _textAlways.IsChecked = _cfg.Menu.TextMode == "always";
+        _textNever.IsChecked = _cfg.Menu.TextMode == "never";
+        _showHints.IsChecked = _cfg.Menu.ShowHints;
+
+        _presetList.ItemsSource = null;
+        _presetList.ItemsSource = _cfg.Presets;
+        if (_cfg.Presets.Count > 0) _presetList.SelectedIndex = 0;
+
+        _triggerPanel.Children.Clear();
+        _triggerRows.Clear();
+        foreach (var b in _cfg.Bindings)
+            AddTriggerRow(b.Chord.Display, b.Action);
+
+        RefreshPreview();
+        _loading = false;
+        LoadSelectedPreset();
+    }
+
+    private void LoadSelectedPreset()
+    {
+        if (_loading) return;
+        _selected = _presetList.SelectedIndex;
+        if (_selected < 0 || _selected >= _cfg.Presets.Count) return;
+        var p = _cfg.Presets[_selected];
+        _label.Text = p.Label;
+        _tool.Text = p.Tool;
+        _size.Text = p.Size;
+        _color.Text = p.ColorHex;
+        _style.Text = p.LineStyle;
+        _inCycle.IsChecked = p.InCycle;
+        _enabled.IsChecked = p.Enabled;
+        RefreshPreview();
+    }
+
+    private void ApplySelectedPreset()
+    {
+        if (_selected < 0 || _selected >= _cfg.Presets.Count) return;
+        var p = _cfg.Presets[_selected];
+        if (!string.IsNullOrWhiteSpace(_label.Text)) p.Label = _label.Text.Trim();
+        if (!string.IsNullOrWhiteSpace(_tool.Text)) p.Tool = _tool.Text.Trim();
+        if (!string.IsNullOrWhiteSpace(_size.Text)) p.Size = _size.Text.Trim();
+        p.Color = new string(_color.Text.Where(Uri.IsHexDigit).ToArray()).ToLowerInvariant();
+        if (p.Color.Length != 6) p.Color = "111111";
+        p.LineStyle = string.IsNullOrWhiteSpace(_style.Text) ? "plain" : _style.Text.Trim();
+        p.InCycle = _inCycle.IsChecked == true;
+        p.Enabled = _enabled.IsChecked == true;
+        _presetList.Items.Refresh();
+    }
+
+    private void AddPreset()
+    {
+        _cfg.Presets.Add(new Preset
+        {
+            Id = "preset-" + Guid.NewGuid().ToString("N")[..6],
+            Label = "新预设",
+            Tool = "pen",
+            Size = "medium",
+            Color = "111111",
+            LineStyle = "plain",
+            InCycle = true,
+            Enabled = true,
+        });
+        _presetList.Items.Refresh();
+        _presetList.SelectedIndex = _cfg.Presets.Count - 1;
+        RefreshPreview();
+    }
+
+    private void RemovePreset()
+    {
+        if (_selected < 0 || _cfg.Presets.Count <= 1) return;
+        _cfg.Presets.RemoveAt(_selected);
+        _presetList.Items.Refresh();
+        _presetList.SelectedIndex = Math.Min(_selected, _cfg.Presets.Count - 1);
+        RefreshPreview();
+    }
+
+    private void MovePreset(int delta)
+    {
+        if (_selected < 0) return;
+        int target = _selected + delta;
+        if (target < 0 || target >= _cfg.Presets.Count) return;
+        (_cfg.Presets[_selected], _cfg.Presets[target]) = (_cfg.Presets[target], _cfg.Presets[_selected]);
+        _presetList.Items.Refresh();
+        _presetList.SelectedIndex = target;
+        RefreshPreview();
+    }
+
+    private void RefreshPreview()
+    {
+        var presets = _cfg.Presets.Where(p => p.Enabled).ToList();
+        var options = new MenuOptions
+        {
+            OuterRadius = 150,
+            InnerRadius = 54,
+            GapDeg = _cfg.Menu.GapDeg,
+            Accent = _cfg.Menu.Accent,
+            TextMode = "hover",
+            TextDelayMs = 0,
+            ShowHints = false,
+        };
+        _preview.SetPresets(presets, options);
+        _preview.SetOpenProgress(1);
+        int index = _presetList.SelectedIndex;
+        _preview.SetHighlight(index >= 0 ? index + 1 : 0, 0);
+        if (index >= 0 && index < presets.Count)
+            _preview.SetCenter(presets[index].Label, ToolLabel(presets[index].Tool) + " · " + SizeLabel(presets[index].Size));
+        else
+            _preview.SetCenter("笔盘", "实时预览");
+    }
+
+    private void RefreshState()
+    {
+        try
+        {
+            if (!File.Exists(ConfigStore.PluginStatePath))
+            {
+                _stateText.Text = "state.ini 不存在：先确认 Xournal++ 已加载 PenPad 插件，并在 Xournal++ 里按一次键。";
+                return;
+            }
+            _stateText.Text = File.ReadAllText(ConfigStore.PluginStatePath);
+        }
+        catch (Exception ex)
+        {
+            _stateText.Text = "读取失败：" + ex.Message;
+        }
+    }
+
+    // ------------------------------------------------------------ 保存
+
+    private void SaveAll()
+    {
+        try
+        {
+            ApplySelectedPreset();
+
+            var triggers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var row in _triggerRows)
+            {
+                string key = row.Key.Text.Trim();
+                string action = row.Action.Text.Trim();
+                if (key.Length == 0 && action.Length == 0) continue;
+                if (Keys.Parse(key) is null) throw new FormatException("无法识别按键：" + key);
+                if (action.Length == 0) throw new FormatException("按键 " + key + " 缺少动作");
+                triggers[key] = action;
+            }
+            if (triggers.Count == 0) throw new FormatException("至少需要一个触发键");
+
+            _cfg.Triggers = triggers;
+            _cfg.TargetProcess = string.IsNullOrWhiteSpace(_target.Text) ? "xournalpp.exe" : _target.Text.Trim();
+            _cfg.Menu.DwellMs = (int)_dwell.Value;
+            _cfg.Menu.TimeoutMs = (int)_timeout.Value;
+            _cfg.Menu.OpenMs = (int)_openMs.Value;
+            _cfg.Hud.DurationMs = (int)_hudMs.Value;
+            _cfg.Menu.CommitMode = _commitRelease.IsChecked == true ? "release"
+                                 : _commitSecond.IsChecked == true ? "secondpress"
+                                 : _commitDwell.IsChecked == true ? "dwell" : "click";
+            _cfg.Menu.ReleaseTrigger = _releaseTip.IsChecked == true ? "tipup"
+                                     : _releaseBoth.IsChecked == true ? "both" : "leave";
+            _cfg.Menu.TextMode = _textAlways.IsChecked == true ? "always"
+                               : _textNever.IsChecked == true ? "never" : "hover";
+            _cfg.Menu.TextDelayMs = (int)_textDelay.Value;
+            _cfg.Menu.ShowHints = _showHints.IsChecked == true;
+            _cfg.Menu.Accent = new string(_accent.Text.Where(Uri.IsHexDigit).ToArray()).ToLowerInvariant();
+            if (_cfg.Menu.Accent.Length != 6) _cfg.Menu.Accent = "7AA2FF";
+
+            _cfg.Normalize();
+            ConfigStore.Save(_cfg);
+            Saved?.Invoke();
+            Close();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "保存失败", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    // ------------------------------------------------------------ 小部件
+
+    private Border Card() => new()
+    {
+        Background = new SolidColorBrush(Color.FromRgb(0x12, 0x16, 0x20)),
+        CornerRadius = new CornerRadius(14),
+        Padding = new Thickness(16),
+        Margin = new Thickness(0, 0, 0, 0),
+        BorderBrush = new SolidColorBrush(Color.FromRgb(0x1E, 0x26, 0x33)),
+        BorderThickness = new Thickness(1),
+    };
+
+    private static TextBlock SectionTitle(string text) => new()
+    {
+        Text = text,
+        FontSize = 13,
+        FontWeight = FontWeights.SemiBold,
+        Foreground = new SolidColorBrush(Color.FromRgb(0xF4, 0xF7, 0xFB)),
+        Margin = new Thickness(0, 0, 0, 10),
+    };
+
+    private static TextBlock ChoiceTitle(string text) => new()
+    {
+        Text = text,
+        FontSize = 11,
+        Foreground = new SolidColorBrush(Color.FromRgb(0x9A, 0xA6, 0xB8)),
+        Margin = new Thickness(0, 12, 0, 5),
+    };
+
+    private static TextBlock Hint(string text) => new()
+    {
+        Text = text,
+        FontSize = 10,
+        Foreground = new SolidColorBrush(Color.FromRgb(0x6C, 0x7A, 0x8E)),
+        TextWrapping = TextWrapping.Wrap,
+        LineHeight = 16,
+        Margin = new Thickness(0, 0, 0, 2),
+    };
+
+    private static void StyleRadio(RadioButton rb)
+    {
+        rb.Foreground = new SolidColorBrush(Color.FromRgb(0xC8, 0xD4, 0xEA));
+        rb.FontSize = 11.5;
+        rb.Margin = new Thickness(0, 0, 18, 6);
+    }
+
+    private static TextBlock Info(string title, string value)
+    {
+        var tb = new TextBlock
+        {
+            FontSize = 11.5,
+            Foreground = new SolidColorBrush(Color.FromRgb(0xC8, 0xD4, 0xEA)),
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 4, 0, 4),
+        };
+        tb.Inlines.Add(new Run(title + "：") { Foreground = new SolidColorBrush(Color.FromRgb(0x6C, 0x7A, 0x8E)) });
+        tb.Inlines.Add(new Run(value));
+        return tb;
+    }
+
+    private FrameworkElement Field(string label, TextBox box)
+    {
+        var panel = new StackPanel { Margin = new Thickness(0, 0, 0, 9) };
+        panel.Children.Add(new TextBlock
+        {
+            Text = label,
+            FontSize = 10.5,
+            Foreground = new SolidColorBrush(Color.FromRgb(0x6C, 0x7A, 0x8E)),
+            Margin = new Thickness(0, 0, 0, 4),
+        });
+        panel.Children.Add(box);
+        return panel;
+    }
+
+    private FrameworkElement SliderRow(string label, double min, double max, Slider slider, TextBlock value, string unit)
+    {
+        var panel = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
+        var head = new Grid();
+        head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        head.Children.Add(new TextBlock
+        {
+            Text = label,
+            FontSize = 11,
+            Foreground = new SolidColorBrush(Color.FromRgb(0x9A, 0xA6, 0xB8)),
+        });
+        value.FontSize = 10.5;
+        value.Foreground = new SolidColorBrush(Color.FromRgb(0x7A, 0xA2, 0xFF));
+        value.HorizontalAlignment = HorizontalAlignment.Right;
+        Grid.SetColumn(value, 1);
+        head.Children.Add(value);
+        panel.Children.Add(head);
+
+        slider.Minimum = min;
+        slider.Maximum = max;
+        slider.Height = 24;
+        slider.Foreground = new SolidColorBrush(Color.FromRgb(0x7A, 0xA2, 0xFF));
+        slider.Background = new SolidColorBrush(Color.FromRgb(0x1A, 0x21, 0x2E));
+        slider.Margin = new Thickness(0, 2, 0, 0);
+        panel.Children.Add(slider);
+        return panel;
+    }
+
+    private Button MakeButton(string text, bool primary, Action click)
+    {
+        var b = new Button
+        {
+            Content = text,
+            Padding = new Thickness(14, 7, 14, 7),
+            Margin = new Thickness(8, 0, 0, 0),
+            Background = new SolidColorBrush(primary
+                ? Color.FromRgb(0x2E, 0x4A, 0x7A)
+                : Color.FromRgb(0x1A, 0x21, 0x2E)),
+            Foreground = new SolidColorBrush(Color.FromRgb(0xE8, 0xEE, 0xF8)),
+            BorderBrush = new SolidColorBrush(Color.FromRgb(0x2A, 0x33, 0x42)),
+            BorderThickness = new Thickness(1),
+            FontSize = 12,
+            Template = FlatButtonTemplate(),
+        };
+        b.Click += (_, _) => click();
+        return b;
+    }
+
+    private Button SmallButton(string text, Action click)
+    {
+        var b = MakeButton(text, false, click);
+        b.Padding = new Thickness(10, 5, 10, 5);
+        b.FontSize = 11;
+        b.Margin = new Thickness(0, 0, 8, 8);
+        return b;
+    }
+
+    private static ControlTemplate FlatButtonTemplate()
+    {
+        var border = new FrameworkElementFactory(typeof(Border));
+        border.SetValue(Border.CornerRadiusProperty, new CornerRadius(8));
+        border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Button.BackgroundProperty));
+        border.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Button.BorderBrushProperty));
+        border.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Button.BorderThicknessProperty));
+        border.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Button.PaddingProperty));
+        var cp = new FrameworkElementFactory(typeof(ContentPresenter));
+        cp.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+        cp.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
+        border.AppendChild(cp);
+        return new ControlTemplate(typeof(Button)) { VisualTree = border };
+    }
+
+    private static Style DarkTextBoxStyle()
+    {
+        var style = new Style(typeof(TextBox));
+        style.Setters.Add(new Setter(TextBox.BackgroundProperty, new SolidColorBrush(Color.FromRgb(0x0B, 0x0E, 0x14))));
+        style.Setters.Add(new Setter(TextBox.ForegroundProperty, new SolidColorBrush(Color.FromRgb(0xE8, 0xEE, 0xF8))));
+        style.Setters.Add(new Setter(TextBox.BorderBrushProperty, new SolidColorBrush(Color.FromRgb(0x2A, 0x33, 0x42))));
+        style.Setters.Add(new Setter(TextBox.BorderThicknessProperty, new Thickness(1)));
+        style.Setters.Add(new Setter(TextBox.PaddingProperty, new Thickness(8, 6, 8, 6)));
+        style.Setters.Add(new Setter(TextBox.CaretBrushProperty, new SolidColorBrush(Color.FromRgb(0x7A, 0xA2, 0xFF))));
+        var focus = new Trigger { Property = TextBox.IsKeyboardFocusedProperty, Value = true };
+        focus.Setters.Add(new Setter(TextBox.BorderBrushProperty, new SolidColorBrush(Color.FromRgb(0x7A, 0xA2, 0xFF))));
+        style.Triggers.Add(focus);
+        return style;
+    }
+
+    private static Style DarkListItemStyle()
+    {
+        var style = new Style(typeof(ListBoxItem));
+        style.Setters.Add(new Setter(ListBoxItem.BackgroundProperty, Brushes.Transparent));
+        style.Setters.Add(new Setter(ListBoxItem.ForegroundProperty, new SolidColorBrush(Color.FromRgb(0xC8, 0xD4, 0xEA))));
+        style.Setters.Add(new Setter(ListBoxItem.PaddingProperty, new Thickness(10, 7, 10, 7)));
+        style.Setters.Add(new Setter(ListBoxItem.MarginProperty, new Thickness(0, 2, 0, 2)));
+        var template = new ControlTemplate(typeof(ListBoxItem));
+        var border = new FrameworkElementFactory(typeof(Border));
+        border.SetValue(Border.CornerRadiusProperty, new CornerRadius(9));
+        border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(ListBoxItem.BackgroundProperty));
+        border.SetValue(Border.PaddingProperty, new TemplateBindingExtension(ListBoxItem.PaddingProperty));
+        var cp = new FrameworkElementFactory(typeof(ContentPresenter));
+        border.AppendChild(cp);
+        template.VisualTree = border;
+        style.Setters.Add(new Setter(ListBoxItem.TemplateProperty, template));
+        var selected = new Trigger { Property = ListBoxItem.IsSelectedProperty, Value = true };
+        selected.Setters.Add(new Setter(ListBoxItem.BackgroundProperty, new SolidColorBrush(Color.FromRgb(0x1A, 0x25, 0x3A))));
+        selected.Setters.Add(new Setter(ListBoxItem.ForegroundProperty, new SolidColorBrush(Color.FromRgb(0xF4, 0xF7, 0xFB))));
+        style.Triggers.Add(selected);
+        var hover = new Trigger { Property = ListBoxItem.IsMouseOverProperty, Value = true };
+        hover.Setters.Add(new Setter(ListBoxItem.BackgroundProperty, new SolidColorBrush(Color.FromRgb(0x16, 0x1D, 0x2A))));
+        style.Triggers.Add(hover);
+        return style;
+    }
+
+    // ------------------------------------------------------------ 窗口
+
+    private void CenterOnPrimary()
+    {
+        try
+        {
+            var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+            if (hwnd == IntPtr.Zero || !Native.GetWindowRect(hwnd, out var rect)) return;
+            var wa = System.Windows.Forms.Screen.PrimaryScreen!.WorkingArea;
+            int left = wa.Left + Math.Max(0, (wa.Width - rect.Width) / 2);
+            int top = wa.Top + Math.Max(0, (wa.Height - rect.Height) / 2);
+            Native.SetWindowPos(hwnd, IntPtr.Zero, left, top, 0, 0,
+                Native.SWP_NOSIZE | Native.SWP_NOZORDER | Native.SWP_NOACTIVATE);
+        }
+        catch { }
+    }
+
+    private void AnimateIn()
+    {
+        if (Content is Grid g)
+        {
+            g.RenderTransformOrigin = new Point(0.5, 0.5);
+            var scale = new ScaleTransform(0.98, 0.98);
+            g.RenderTransform = scale;
+            var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+            scale.BeginAnimation(ScaleTransform.ScaleXProperty,
+                new DoubleAnimation(0.98, 1, TimeSpan.FromMilliseconds(160)) { EasingFunction = ease });
+            scale.BeginAnimation(ScaleTransform.ScaleYProperty,
+                new DoubleAnimation(0.98, 1, TimeSpan.FromMilliseconds(160)) { EasingFunction = ease });
+        }
+        Activate();
+    }
+
+    private static void OpenFolder(string path)
+    {
+        try
+        {
+            Directory.CreateDirectory(path);
+            Process.Start(new ProcessStartInfo("explorer.exe", path) { UseShellExecute = true });
+        }
+        catch { }
+    }
+
+    private static void OpenFile(string path)
+    {
+        try
+        {
+            if (!File.Exists(path)) return;
+            Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+        }
+        catch { }
+    }
+
+    private static void OpenUrl(string url)
+    {
+        try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
+        catch { }
+    }
+
+    private static void Copy(string text)
+    {
+        try { Clipboard.SetText(text); } catch { }
+    }
+
+    private static string ToolLabel(string tool) => tool switch
+    {
+        "pen" => "钢笔",
+        "highlighter" => "荧光笔",
+        "eraser" => "橡皮",
+        "hand" => "手型",
+        "selectRegion" => "套索",
+        "selectRect" => "框选",
+        "text" => "文字",
+        "laser" => "激光笔",
+        _ => tool,
+    };
+
+    private static string SizeLabel(string size) => size switch
+    {
+        "veryThin" => "极细",
+        "thin" => "细",
+        "medium" => "中",
+        "thick" => "粗",
+        "veryThick" => "极粗",
+        _ => "",
+    };
+}
