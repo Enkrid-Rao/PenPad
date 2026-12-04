@@ -232,7 +232,7 @@ internal sealed class SettingsWindow : Window
         }
         sidebarStack.Children.Add(new TextBlock
         {
-            Text = "v2.4.0 · Xournal++ 1.3.8",
+            Text = "v2.4.1 · Xournal++ 1.3.8",
             FontSize = 10.5,
             Foreground = Theme.TextFaintBrush,
             Margin = new Thickness(12, 24, 0, 0),
@@ -861,7 +861,7 @@ internal sealed class SettingsWindow : Window
     private void LoadSelectedPreset()
     {
         if (_loading) return;
-        _selected = _presetList.SelectedIndex;
+        _selected = CurrentPresetIndex();
         if (_selected < 0 || _selected >= _cfg.Presets.Count) return;
         var p = _cfg.Presets[_selected];
         _label.Text = p.Label;
@@ -874,10 +874,26 @@ internal sealed class SettingsWindow : Window
         RefreshPreview();
     }
 
+    private int CurrentPresetIndex()
+    {
+        if (_presetList.SelectedItem is Preset selected)
+        {
+            int index = _cfg.Presets.IndexOf(selected);
+            if (index >= 0)
+            {
+                _selected = index;
+                return index;
+            }
+        }
+        return _selected >= 0 && _selected < _cfg.Presets.Count ? _selected : -1;
+    }
+
     private void ApplySelectedPreset()
     {
-        if (_selected < 0 || _selected >= _cfg.Presets.Count) return;
-        var p = _cfg.Presets[_selected];
+        int index = CurrentPresetIndex();
+        if (index < 0) return;
+        _selected = index;
+        var p = _cfg.Presets[index];
         if (!string.IsNullOrWhiteSpace(_label.Text)) p.Label = _label.Text.Trim();
         if (!string.IsNullOrWhiteSpace(_tool.Text)) p.Tool = _tool.Text.Trim();
         if (!string.IsNullOrWhiteSpace(_size.Text)) p.Size = _size.Text.Trim();
@@ -909,21 +925,34 @@ internal sealed class SettingsWindow : Window
 
     private void RemovePreset()
     {
-        if (_selected < 0 || _cfg.Presets.Count <= 1) return;
-        _cfg.Presets.RemoveAt(_selected);
-        _presetList.Items.Refresh();
-        _presetList.SelectedIndex = Math.Min(_selected, _cfg.Presets.Count - 1);
+        int index = CurrentPresetIndex();
+        if (index < 0 || _cfg.Presets.Count <= 1) return;
+        _cfg.Presets.RemoveAt(index);
+        _presetList.SelectedIndex = Math.Min(index, _cfg.Presets.Count - 1);
+        _selected = _presetList.SelectedIndex;
+        LoadSelectedPreset();
         RefreshPreview();
     }
 
     private void MovePreset(int delta)
     {
-        if (_selected < 0) return;
-        int target = _selected + delta;
-        if (target < 0 || target >= _cfg.Presets.Count) return;
-        (_cfg.Presets[_selected], _cfg.Presets[target]) = (_cfg.Presets[target], _cfg.Presets[_selected]);
-        _presetList.Items.Refresh();
+        int source = CurrentPresetIndex();
+        if (source < 0) return;
+
+        // 先把编辑器里的改动写回当前预设，否则上下移动会把未保存的文字丢掉。
+        ApplySelectedPreset();
+        source = CurrentPresetIndex();
+        int target = source + delta;
+        if (source < 0 || target < 0 || target >= _cfg.Presets.Count) return;
+
+        var moved = _cfg.Presets[source];
+        _cfg.Presets.RemoveAt(source);
+        _cfg.Presets.Insert(target, moved);
+
+        // 刷新后 SelectedIndex 可能按“对象”保持不变，不能依赖 SelectionChanged 来更新 _selected。
         _presetList.SelectedIndex = target;
+        _selected = target;
+        LoadSelectedPreset();
         RefreshPreview();
     }
 

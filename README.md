@@ -38,7 +38,7 @@
 
 ## 安装（Release）
 
-1. 从 [Releases](https://github.com/Enkrid-Rao/PenPad/releases) 下载 `PenPad-v2.4.0-win-x64.zip`。
+1. 从 [Releases](https://github.com/Enkrid-Rao/PenPad/releases) 下载 `PenPad-v2.4.1-win-x64.zip`。
 2. 解压到 `%LOCALAPPDATA%\PenPad`（或任意目录，路径不要含中文/空格更稳）。
 3. 把 `plugin/penpad` 复制到 `%LOCALAPPDATA%\xournalpp\plugins\penpad`，重启 Xournal++。
 4. 如需重排 Gaomon 驱动键位：在仓库根目录运行 `python build\apply_driver_config.py`（先退出 `GaomonTablet.exe`，详见 [docs/driver-config.md](docs/driver-config.md)）。
