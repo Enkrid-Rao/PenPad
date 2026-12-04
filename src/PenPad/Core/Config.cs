@@ -1,21 +1,60 @@
+using System.ComponentModel;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace PenPad.Core;
 
-internal sealed class Preset
+internal sealed class Preset : INotifyPropertyChanged
 {
-    public string Id { get; set; } = "";
-    public string Label { get; set; } = "";
-    public string Tool { get; set; } = "pen";
-    public string Size { get; set; } = "medium";
-    public string Color { get; set; } = "111111";
-    public string LineStyle { get; set; } = "plain";
-    public string Icon { get; set; } = "";
-    public bool InCycle { get; set; } = true;
-    public bool Enabled { get; set; } = true;
+    private string _id = "";
+    private string _label = "";
+    private string _tool = "pen";
+    private string _size = "medium";
+    private string _color = "111111";
+    private string _lineStyle = "plain";
+    private string _icon = "";
+    private bool _inCycle = true;
+    private bool _enabled = true;
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    public string Id { get => _id; set => Set(ref _id, value); }
+    public string Label { get => _label; set => Set(ref _label, value); }
+    public string Tool { get => _tool; set => Set(ref _tool, value); }
+    public string Size { get => _size; set => Set(ref _size, value); }
+    public string LineStyle { get => _lineStyle; set => Set(ref _lineStyle, value); }
+    public string Icon { get => _icon; set => Set(ref _icon, value); }
+    public bool InCycle { get => _inCycle; set => Set(ref _inCycle, value); }
+    public bool Enabled { get => _enabled; set => Set(ref _enabled, value); }
+
+    /// <summary>改颜色要连带通知所有派生属性，列表里的色点才会跟着变。</summary>
+    public string Color
+    {
+        get => _color;
+        set
+        {
+            if (_color == value) return;
+            _color = value;
+            Raise();
+            Raise(nameof(Rgb));
+            Raise(nameof(MediaColor));
+            Raise(nameof(SwatchBrush));
+            Raise(nameof(ColorHex));
+        }
+    }
+
+    private void Set<T>(ref T field, T value, [CallerMemberName] string? name = null)
+    {
+        if (EqualityComparer<T>.Default.Equals(field, value)) return;
+        field = value;
+        Raise(name);
+    }
+
+    private void Raise([CallerMemberName] string? name = null)
+        => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 
     [JsonIgnore]
     public uint Rgb
@@ -37,7 +76,19 @@ internal sealed class Preset
 
     public string ColorHex => Rgb.ToString("x6");
 
-    public Preset Clone() => (Preset)MemberwiseClone();
+    /// <summary>不复制的副本：事件字段也清空，避免草稿和正式配置共享订阅者。</summary>
+    public Preset Clone() => new()
+    {
+        Id = Id,
+        Label = Label,
+        Tool = Tool,
+        Size = Size,
+        Color = Color,
+        LineStyle = LineStyle,
+        Icon = Icon,
+        InCycle = InCycle,
+        Enabled = Enabled,
+    };
 }
 
 internal sealed class MenuOptions
@@ -62,6 +113,23 @@ internal sealed class MenuOptions
 
     public int TextDelayMs { get; set; } = 80;
     public string Accent { get; set; } = "0A84FF";
+
+    public MenuOptions Clone() => new()
+    {
+        OuterRadius = OuterRadius,
+        InnerRadius = InnerRadius,
+        DwellMs = DwellMs,
+        TimeoutMs = TimeoutMs,
+        OpenMs = OpenMs,
+        CloseMs = CloseMs,
+        GapDeg = GapDeg,
+        ShowHints = ShowHints,
+        CommitMode = CommitMode,
+        ReleaseTrigger = ReleaseTrigger,
+        TextMode = TextMode,
+        TextDelayMs = TextDelayMs,
+        Accent = Accent,
+    };
 }
 
 internal sealed class HudOptions
@@ -70,6 +138,14 @@ internal sealed class HudOptions
     public int DurationMs { get; set; } = 1200;
     public int OffsetX { get; set; } = 30;
     public int OffsetY { get; set; } = 30;
+
+    public HudOptions Clone() => new()
+    {
+        Enabled = Enabled,
+        DurationMs = DurationMs,
+        OffsetX = OffsetX,
+        OffsetY = OffsetY,
+    };
 }
 
 internal sealed class AppConfig
@@ -84,6 +160,18 @@ internal sealed class AppConfig
 
     [JsonIgnore]
     public List<TriggerBinding> Bindings { get; private set; } = new();
+
+    /// <summary>深拷贝一份可安全改动的草稿；Bindings 由 Normalize 重建，这里不带。</summary>
+    public AppConfig Clone() => new()
+    {
+        Version = Version,
+        TargetProcess = TargetProcess,
+        Triggers = new Dictionary<string, string>(Triggers, StringComparer.OrdinalIgnoreCase),
+        Menu = Menu.Clone(),
+        Hud = Hud.Clone(),
+        Cycle = new List<string>(Cycle),
+        Presets = Presets.Select(p => p.Clone()).ToList(),
+    };
 
     public static AppConfig CreateDefault()
     {
