@@ -13,6 +13,7 @@ config/config.json
 *.log
 
 # Internal planning / audit notes (kept local)
+AGENTS.md
 PLAN.md
 docs/audit-current.md
 docs/test-report.md

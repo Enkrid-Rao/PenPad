@@ -5,9 +5,26 @@ $root = Split-Path -Parent $PSScriptRoot
 $proj = Join-Path $root 'src\PenPad\PenPad.csproj'
 $out  = Join-Path $root 'dist'
 
-$dotnet = $env:DOTNET
-if (-not $dotnet) {
-    $dotnet = 'dotnet'
+# 找可用的 dotnet：$env:DOTNET > PATH > 用户私有安装 > 系统安装。
+# 本机 SDK 在 %USERPROFILE%\.dotnet，PATH 里的 dotnet 可能是没有 SDK 的空壳。
+function Resolve-Dotnet {
+    if ($env:DOTNET) { return $env:DOTNET }
+    $candidates = @('dotnet')
+    if ($env:USERPROFILE) { $candidates += (Join-Path $env:USERPROFILE '.dotnet\dotnet.exe') }
+    if ($env:ProgramFiles) { $candidates += (Join-Path $env:ProgramFiles 'dotnet\dotnet.exe') }
+    foreach ($c in $candidates) {
+        if ($c -ne 'dotnet' -and -not (Test-Path -LiteralPath $c)) { continue }
+        try {
+            $sdks = & $c --list-sdks 2>$null
+            if ($LASTEXITCODE -eq 0 -and $sdks) { return $c }
+        } catch { }
+    }
+    throw "找不到可用的 .NET SDK。设置 `$env:DOTNET 指向 dotnet.exe，或安装 .NET 10 SDK。"
+}
+
+$dotnet = Resolve-Dotnet
+if ($dotnet -ne 'dotnet' -and -not $env:DOTNET_ROOT) {
+    $env:DOTNET_ROOT = Split-Path -Parent $dotnet
 }
 
 Write-Host "dotnet: $dotnet"

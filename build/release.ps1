@@ -6,7 +6,7 @@
 #   .\build\release.ps1 -Version 2.4.2 -NotesFile docs\releases\v2.4.2.md -Publish -Yes -Proxy http://127.0.0.1:7899
 #
 # 流程：校验 → 改版本号/CHANGELOG/README/文档 → 构建 → 冒烟测试 → 打包 zip + SHA256
-#       → 确认后 git commit/tag/push → gh release create
+#       → 确认后 git commit/tag/push → gh release create → 更新本机安装（-NoDeploy 跳过）
 #
 [CmdletBinding()]
 param(
@@ -33,6 +33,9 @@ param(
 
     # 跳过 commit/tag/push/Release 前的确认提示（用于自动化）
     [switch]$Yes,
+
+    # 发布成功后不更新本机安装（默认会覆盖 %LOCALAPPDATA%\PenPad）
+    [switch]$NoDeploy,
 
     # 给 git push / gh 用的代理，例如 http://127.0.0.1:7899
     [string]$Proxy = ""
@@ -238,6 +241,7 @@ Write-Text (Join-Path $releaseDir 'SHA256SUMS.txt') ($sumLine + "`n")
 
 $sizeMb = [math]::Round((Get-Item -LiteralPath $zipPath).Length / 1MB, 1)
 Write-Ok "$stageName.zip  ($sizeMb MB)"
+Write-Host "   包内：程序文件 + README/CHANGELOG/LICENSE + plugin；AGENTS.md、PLAN.md 等内部文件不入包"
 Write-Ok "SHA256 $hash"
 
 # ---------------------------------------------------------------- 5. git / GitHub
@@ -281,14 +285,56 @@ if ($NoGit) {
     if ($LASTEXITCODE -ne 0) { Fail "git tag 失败" }
 
     $branch = (git -C $root rev-parse --abbrev-ref HEAD).Trim()
-    & git -C $root push origin "HEAD:$branch" --follow-tags
-    if ($LASTEXITCODE -ne 0) { Fail "git push 失败（需要代理时加 -Proxy http://127.0.0.1:7899）" }
+    $pushed = $false
+    for ($n = 1; $n -le 3; $n++) {
+        & git -C $root push origin "HEAD:$branch" --follow-tags
+        if ($LASTEXITCODE -eq 0) { $pushed = $true; break }
+        Write-Warn "git push 失败（第 $n/3 次），5 秒后重试…"
+        Start-Sleep -Seconds 5
+    }
+    if (-not $pushed) { Fail "git push 失败（网络不稳定？加 -Proxy http://127.0.0.1:7899 重试）" }
 
-    & gh release create $tag $zipPath $sumFile --title $Title --notes-file $NotesFile --latest
-    if ($LASTEXITCODE -ne 0) { Fail "gh release create 失败" }
+    # gh 走 GitHub API，代理抖动时会 EOF；重试并兼容“release 已建、资产没传完”的中间状态
+    $published = $false
+    for ($n = 1; $n -le 4; $n++) {
+        & gh release create $tag $zipPath $sumFile --title $Title --notes-file $NotesFile --latest
+        if ($LASTEXITCODE -eq 0) { $published = $true; break }
+        Write-Warn "gh release create 失败（第 $n/4 次），5 秒后重试…"
+        Start-Sleep -Seconds 5
 
-    $url = (gh release view $tag --json url -q .url).Trim()
-    Write-Ok "已发布：$url"
+        & gh release view $tag 2>$null | Out-Null
+        if ($LASTEXITCODE -eq 0) {
+            Write-Warn "release 已存在，改为补传资产"
+            & gh release upload $tag $zipPath $sumFile --clobber
+            if ($LASTEXITCODE -eq 0) { $published = $true; break }
+            Write-Warn "补传资产失败（第 $n 次）"
+            Start-Sleep -Seconds 5
+        }
+    }
+    if (-not $published) { Fail "gh release create 失败（重试 4 次仍失败；检查 -Proxy 或 gh auth status）" }
+
+    $url = ""
+    for ($n = 1; $n -le 3; $n++) {
+        $url = (gh release view $tag --json url -q .url 2>$null | Select-Object -First 1)
+        if ($LASTEXITCODE -eq 0 -and $url) { break }
+        Start-Sleep -Seconds 3
+    }
+    Write-Ok "已发布：$(if ($url) { $url.Trim() } else { "https://github.com/Enkrid-Rao/PenPad/releases/tag/$tag" })"
+
+    # 发布完顺手把本机安装更新到这一版（作者日常运行的就是 %LOCALAPPDATA%\PenPad）
+    if ($NoDeploy) {
+        Write-Warn "跳过本机安装更新（-NoDeploy）"
+    } else {
+        Write-Step "更新本机安装"
+        $installTarget = Join-Path $env:LOCALAPPDATA 'PenPad'
+        & (Join-Path $PSScriptRoot 'deploy.ps1') -Target $installTarget
+        if ($LASTEXITCODE -ne 0) {
+            Write-Warn "deploy.ps1 失败，本机安装未更新"
+        } else {
+            $installed = (Get-Item (Join-Path $installTarget 'PenPad.exe')).VersionInfo.ProductVersion
+            Write-Ok "已更新 $installTarget（$installed）"
+        }
+    }
 }
 
 # ---------------------------------------------------------------- 6. 汇总
@@ -299,6 +345,7 @@ Write-Host "   安装包   $zipPath"
 Write-Host "   校验     $sumFile"
 if (-not $NoGit) {
     Write-Host "   发布     https://github.com/Enkrid-Rao/PenPad/releases/tag/$tag"
+    if (-not $NoDeploy) { Write-Host "   本机安装 $env:LOCALAPPDATA\PenPad" }
 }
 Write-Host ""
 Write-Host "提醒："
