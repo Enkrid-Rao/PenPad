@@ -2,7 +2,7 @@
 
 本项目遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。日期为 UTC+8。
 
-## 未发布
+## v2.6.0 — 2026-12-06
 
 ### 新增
 
