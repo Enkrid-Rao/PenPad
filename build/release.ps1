@@ -1,4 +1,4 @@
-# PenPad 一键发布
+﻿# PenPad 一键发布
 #
 # 用法：
 #   .\build\release.ps1 -Version 2.4.2 -NotesFile docs\releases\v2.4.2.md

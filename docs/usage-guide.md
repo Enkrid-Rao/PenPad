@@ -425,15 +425,15 @@ exe 同目录）。正常时退出码 `0`，命令目录不可写时退出码 `3
 ### 9.1 第一手验证改动（dev.ps1）
 
 ```powershell
-.\build\dev.ps1              # 构建 + 重启，从 dist 启动
-.\build\dev.ps1 -NoBuild     # 只重启（改配置/设置后快速验证）
-.\build\dev.ps1 -Deploy      # 先部署到 %LOCALAPPDATA%\PenPad 再启动，验证真实安装形态
-.\build\dev.ps1 -NoStart     # 只构建 + 自检，不启动
+.\build\dev.ps1              # 构建 + 部署到 %LOCALAPPDATA%\PenPad + 从安装版启动
+.\build\dev.ps1 -NoBuild     # 不重新构建，只重新部署 + 重启
+.\build\dev.ps1 -Local       # 例外：只从 dist 启动（纯内部实验）
+.\build\dev.ps1 -NoStart     # 只构建 + 部署 + 自检，不启动
 ```
 
-它会先停掉正在运行的 PenPad（旧实例会占着 `dist` 里的 DLL），构建后跑一次
-`--diagnose`：写权限或命令链路有问题就直接停下并打印原因，不会让你对着一个“在跑但没生效”的进程发呆。
-启动后打印 pid、最近 12 行日志和下一步提示。
+默认会**先装到 `%LOCALAPPDATA%\PenPad` 再启动**：作者平时用的就是安装版，只更新 `dist` 打开软件看不到变化。
+部署会停掉正在运行的 PenPad（旧实例会占着 DLL），然后跑一次 `--diagnose`：写权限或命令链路有问题就直接
+停下并打印原因，不会让你对着一个“在跑但没生效”的进程发呆。启动后打印 pid、最近 12 行日志和下一步提示。
 
 > `build.ps1` 也会先停掉「从 `dist` 启动」的 PenPad，否则正在运行的程序锁住自己的 DLL，旧 `dist` 删不掉。
 
@@ -466,6 +466,23 @@ exe 同目录）。正常时退出码 `0`，命令目录不可写时退出码 `3
 | `-Title "PenPad vX — 一句话"` | 自定义 Release 标题 |
 
 > `dist\`、`artifacts\` 都在 `.gitignore` 里：构建产物和安装包不进仓库，只发布到 GitHub Releases。
+
+### 9.3 开机静默启动（autostart.ps1）
+
+```powershell
+.\build\autostart.ps1              # 查看状态
+.\build\autostart.ps1 -Install     # 注册：登录时静默启动（最高权限，无 UAC）
+.\build\autostart.ps1 -Run         # 立即用这个任务跑一次（测试）
+.\build\autostart.ps1 -Uninstall   # 取消
+```
+
+不是「启动文件夹放快捷方式」：登录时启动的普通进程只有 Medium 完整性，压不住也发不了键给以管理员
+运行的 Xournal++。脚本注册的是**计划任务**：登录触发 + 最高权限（HighestAvailable），登录时静默拿到
+管理员令牌，不弹 UAC、不出窗口，等价于 MyDockFinder 那种服务式自启。
+
+真正的 Windows 服务跑在 Session 0，看不到托盘、也收不到本地键盘钩子，所以这里不用服务，而用「登录触发
+的高权限任务」。任务名 `PenPad`，动作是 `%LOCALAPPDATA%\PenPad\PenPad.exe --autostart`；注册/删除需要
+管理员权限，脚本会自己提权一次，状态查询不需要。
 
 升级流程：
 

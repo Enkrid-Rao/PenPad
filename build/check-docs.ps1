@@ -1,4 +1,4 @@
-# 文档同步检查：保证 default-config.json 的触发键/动作出现在 keymap 与 usage-guide 中。
+﻿# 文档同步检查：保证 default-config.json 的触发键/动作出现在 keymap 与 usage-guide 中。
 # 用法：.\build\check-docs.ps1
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot

@@ -2,6 +2,19 @@
 
 本项目遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。日期为 UTC+8。
 
+## 未发布
+
+### 新增
+
+- 开机静默启动：`build\autostart.ps1` 注册登录触发的计划任务（最高权限、无 UAC、无窗口），支持状态 / 立即运行 / 取消。
+- 启动日志记录进程上下文（完整性级别、是否提权），便于排查“以什么权限启动”。
+
+### 改进
+
+- `verticalSpace`（插入垂直空间）工具：圆盘改为自绘图标（上下内容线 + 双向箭头），工具名统一显示为「插入空间」。
+- `build\dev.ps1` 默认先把新构建部署到 `%LOCALAPPDATA%\PenPad` 再从安装版启动（`-Local` 才从 `dist` 跑），测试看到的就是安装版。
+- 所有 `build\*.ps1` 加 UTF-8 BOM：Windows PowerShell 5.1 下不再把中文当 ANSI 而解析失败（提权子进程常见）。
+
 ## v2.5.0 — 2026-12-04
 
 ### 设置窗口

@@ -17,6 +17,7 @@ internal static class Program
     {
         Log.Init(Path.Combine(ConfigStore.BaseDir, "penpad.log"));
         Log.Write("=== PenPad start === " + string.Join(' ', args));
+        Log.Write($"context: integrity={Diagnostics.IntegrityLabel()} elevated={Diagnostics.IsElevated()}");
 
         if (args.Contains("--devices", StringComparer.OrdinalIgnoreCase))
         {

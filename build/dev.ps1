@@ -1,15 +1,18 @@
-# PenPad 开发自测：构建 → 重启 → 自检 → 打印日志
+# PenPad 开发自测：构建 → 装到安装目录 → 重启 → 自检 → 打印日志
+#
+# 默认先把新构建部署到 %LOCALAPPDATA%\PenPad 再启动：作者平时用的就是安装版，
+# 只更新 dist 他打开软件看不到变化。
 #
 # 用法：
-#   .\build\dev.ps1                # 构建 + 重启（从 dist 启动）
-#   .\build\dev.ps1 -NoBuild       # 只重启（改完设置/配置想快速验证）
-#   .\build\dev.ps1 -Deploy        # 构建 + 部署到 %LOCALAPPDATA%\PenPad 再启动（验证真实安装形态）
-#   .\build\dev.ps1 -NoStart       # 只构建 + 自检，不启动
+#   .\build\dev.ps1                # 构建 + 部署到安装目录 + 从安装版启动
+#   .\build\dev.ps1 -NoBuild       # 不重新构建，只重新部署 + 重启
+#   .\build\dev.ps1 -Local         # 例外：只从 dist 启动（纯内部实验）
+#   .\build\dev.ps1 -NoStart       # 只构建 + 部署 + 自检，不启动
 #
 [CmdletBinding()]
 param(
     [switch]$NoBuild,
-    [switch]$Deploy,
+    [switch]$Local,
     [string]$Target = (Join-Path $env:LOCALAPPDATA 'PenPad'),
     [switch]$NoStart,
     [int]$TailSeconds = 3
@@ -44,13 +47,14 @@ if (-not $NoBuild) {
     Write-Warn "跳过构建（-NoBuild）"
 }
 
-if ($Deploy) {
+if ($Local) {
+    Write-Warn "从 dist 启动（-Local，仅内部实验；交付测试请用默认模式）"
+    $exe = Join-Path $root 'dist\PenPad.exe'
+} else {
     Write-Step "部署到 $Target"
     & (Join-Path $PSScriptRoot 'deploy.ps1') -Target $Target
     if ($LASTEXITCODE -ne 0) { throw "deploy.ps1 失败：$LASTEXITCODE" }
     $exe = Join-Path $Target 'PenPad.exe'
-} else {
-    $exe = Join-Path $root 'dist\PenPad.exe'
 }
 
 if (-not (Test-Path -LiteralPath $exe)) { throw "找不到 $exe，先构建一次。" }

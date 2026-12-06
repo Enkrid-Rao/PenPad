@@ -1,4 +1,4 @@
-# PenPad build script
+﻿# PenPad build script
 # Usage: .\build\build.ps1
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot

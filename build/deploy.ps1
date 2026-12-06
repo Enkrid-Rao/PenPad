@@ -1,4 +1,4 @@
-# PenPad deploy script
+﻿# PenPad deploy script
 # Copies the self-contained app to a target directory and the Lua plugin into Xournal++'s plugin dir.
 # Does NOT overwrite the user config (stored in %LOCALAPPDATA%\PenPad).
 param(

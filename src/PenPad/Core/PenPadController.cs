@@ -592,6 +592,8 @@ internal sealed class PenPadController : IDisposable
         "selectObject" => "对象",
         "text" => "文字",
         "laser" or "laserPointerPen" => "激光笔",
+        "laserPointerHighlighter" => "激光荧光",
+        "verticalSpace" => "插入空间",
         _ => tool,
     };
 

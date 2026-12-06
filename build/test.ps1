@@ -1,4 +1,4 @@
-# PenPad smoke test (no UI automation)
+﻿# PenPad smoke test (no UI automation)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $exe = Join-Path $root 'dist\PenPad.exe'

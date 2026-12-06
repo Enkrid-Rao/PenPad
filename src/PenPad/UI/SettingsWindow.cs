@@ -1975,7 +1975,7 @@ internal sealed class SettingsWindow : Window
         "laser" => "激光笔",
         "laserPointerPen" => "激光笔",
         "laserPointerHighlighter" => "激光荧光",
-        "verticalSpace" => "空白",
+        "verticalSpace" => "插入空间",
         _ => tool,
     };
 

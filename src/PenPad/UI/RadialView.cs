@@ -404,6 +404,24 @@ internal sealed class RadialView : FrameworkElement
             dc.DrawLine(new Pen(new SolidColorBrush(Color.FromArgb(0xAA, 0xFF, 0x6B, 0x6B)), 1.4),
                 new Point(pt.X - 5, pt.Y + 2), new Point(pt.X + 15, pt.Y - 10));
         }
+        else if (p.Tool == "verticalSpace")
+        {
+            // 插入空间：上下两条“内容”线，中间双向箭头表示把内容撑开。
+            // 高亮扇区是白底，浅色预设会看不清，所以高亮时改用深色墨。
+            Brush ink = on
+                ? new SolidColorBrush(Color.FromArgb(0xEE, 0x10, 0x13, 0x18))
+                : new SolidColorBrush(Color.FromArgb(0xEE, color.R, color.G, color.B));
+            var barPen = new Pen(ink, 2.0) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+            dc.DrawLine(barPen, new Point(pt.X - 11, pt.Y - 10.5), new Point(pt.X + 11, pt.Y - 10.5));
+            dc.DrawLine(barPen, new Point(pt.X - 11, pt.Y + 10.5), new Point(pt.X + 11, pt.Y + 10.5));
+
+            var arrowPen = new Pen(ink, 1.6) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+            dc.DrawLine(arrowPen, new Point(pt.X, pt.Y - 5.5), new Point(pt.X, pt.Y + 5.5));
+            dc.DrawLine(arrowPen, new Point(pt.X - 3.4, pt.Y - 2.4), new Point(pt.X, pt.Y - 6));
+            dc.DrawLine(arrowPen, new Point(pt.X + 3.4, pt.Y - 2.4), new Point(pt.X, pt.Y - 6));
+            dc.DrawLine(arrowPen, new Point(pt.X - 3.4, pt.Y + 2.4), new Point(pt.X, pt.Y + 6));
+            dc.DrawLine(arrowPen, new Point(pt.X + 3.4, pt.Y + 2.4), new Point(pt.X, pt.Y + 6));
+        }
         else
         {
             var ft = MakeText(ToolShort(p.Tool), 15, new SolidColorBrush(Color.FromArgb(0xEE, color.R, color.G, color.B)),
@@ -471,7 +489,7 @@ internal sealed class RadialView : FrameworkElement
     private static string ToolShort(string tool) => tool switch
     {
         "text" => "T",
-        "verticalSpace" => "空",
+        "verticalSpace" => "插",
         _ => "?",
     };
 
