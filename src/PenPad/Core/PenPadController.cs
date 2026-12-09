@@ -38,6 +38,20 @@ internal sealed class PenPadController : IDisposable
     private int _menuCenterY;
     private string _activePresetId = "";
     private string _lastHud = "";
+    private PendingHud? _pendingHud;
+
+    /// <summary>
+    /// 已经发出去、但还没等到插件回写真实状态的 HUD。
+    /// 插件在 Xournal++ 里执行完命令才会写 state.ini（带同一个 seq），
+    /// 所以必须等它回来再显示，否则 HUD 只能拿配置里的预设值硬凑。
+    /// </summary>
+    private sealed class PendingHud
+    {
+        public long Seq;
+        public DateTime Deadline;
+        public Func<Dictionary<string, string>, (string Label, string Sub, Color Color)> Build = null!;
+        public Func<(string Label, string Sub, Color Color)> Fallback = null!;
+    }
 
     private IntPtr _targetHwnd;
     private bool _targetActive;
@@ -155,6 +169,8 @@ internal sealed class PenPadController : IDisposable
 
     private void Tick()
     {
+        PollPendingHud();
+
         while (_queue.TryDequeue(out var ev))
             HandleEvent(ev);
 
@@ -268,12 +284,10 @@ internal sealed class PenPadController : IDisposable
                 ToggleTool("selectRegion", "圈选", "再按一次回到上一支笔", Color.FromRgb(0xB8, 0xC4, 0xD8));
                 break;
             case "sizeUp":
-                _plugin.SendSimple("size_up");
-                ShowHudText("笔刷 +", "当前工具加粗", Color.FromRgb(0x9A, 0xC8, 0xFF));
+                SizeStep(1);
                 break;
             case "sizeDown":
-                _plugin.SendSimple("size_down");
-                ShowHudText("笔刷 −", "当前工具变细", Color.FromRgb(0x9A, 0xC8, 0xFF));
+                SizeStep(-1);
                 break;
             case "cyclePrev":
                 CyclePreset(-1);
@@ -378,20 +392,30 @@ internal sealed class PenPadController : IDisposable
         string current = state.GetValueOrDefault("tool", "");
         bool wasOn = string.Equals(current, target, StringComparison.OrdinalIgnoreCase);
         string arg = target == "selectRegion" ? "lasso" : target;
-        _plugin.SendToggle(arg);
+        bool sent = _plugin.SendToggle(arg);
 
         if (wasOn)
         {
-            string penLabel = state.GetValueOrDefault("pen_label", "");
-            if (string.IsNullOrWhiteSpace(penLabel)) penLabel = "回到笔";
-            var color = Theme.ParseColor(state.GetValueOrDefault("pen_color", ""), Theme.Text);
-            ShowHudText(penLabel, "已回到上一支笔", color);
-            Log.Write($"toggle {target}: wasOn -> restore pen '{penLabel}'");
+            Log.Write($"toggle {target}: wasOn -> restore pen");
+            if (!sent) { ShowHudText(onLabel, onHint, onColor); return; }
+            long seq = _plugin.LastSeq;
+            ShowHudAfterSync(seq,
+                live => HudForRestore(live),
+                () =>
+                {
+                    string penLabel = state.GetValueOrDefault("pen_label", "");
+                    if (string.IsNullOrWhiteSpace(penLabel)) penLabel = "回到笔";
+                    return (penLabel, "已回到上一支笔", Theme.ParseColor(state.GetValueOrDefault("pen_color", ""), Theme.Text));
+                });
         }
         else
         {
-            ShowHudText(onLabel, onHint, onColor);
             Log.Write($"toggle {target}: wasOff -> on");
+            if (!sent) { ShowHudText(onLabel, onHint, onColor); return; }
+            long seq = _plugin.LastSeq;
+            ShowHudAfterSync(seq,
+                live => (ToolLabel(live.GetValueOrDefault("tool", target)), onHint, onColor),
+                () => (onLabel, onHint, onColor));
         }
     }
 
@@ -441,8 +465,9 @@ internal sealed class PenPadController : IDisposable
         if (hit > 0 && hit <= EnabledPresets.Count)
         {
             _highlight = hit;
+            // 先把圆盘收掉再发命令：浮层盖着指针时，Xournal++ 换上的新光标是看不见的。
+            CloseMenu("click sector", immediate: true);
             ApplyPresetAt(hit - 1);
-            CloseMenu("click sector");
         }
         else if (hit == 0)
         {
@@ -467,8 +492,9 @@ internal sealed class PenPadController : IDisposable
 
         if (_highlight > 0)
         {
-            ApplyPresetAt(_highlight - 1);
-            CloseMenu("release");
+            int index = _highlight - 1;
+            CloseMenu("release", immediate: true);
+            ApplyPresetAt(index);
         }
         else
         {
@@ -503,7 +529,7 @@ internal sealed class PenPadController : IDisposable
         if (_highlight > 0 && _highlight <= EnabledPresets.Count)
         {
             var p = EnabledPresets[_highlight - 1];
-            _radial.View.SetCenter(p.Label, ToolLabel(p.Tool) + " · " + SizeLabel(p.Size));
+            _radial.View.SetCenter(p.Label, ToolLabel(p.Tool) + " · " + SizeLabel(p.Size) + StyleSuffix(p.LineStyle));
         }
         else
         {
@@ -515,15 +541,23 @@ internal sealed class PenPadController : IDisposable
     {
         if (_highlight > 0)
         {
-            ApplyPresetAt(_highlight - 1);
-            CloseMenu("commit");
+            int index = _highlight - 1;
+            CloseMenu("commit", immediate: true);
+            ApplyPresetAt(index);
         }
         else
         {
             // 内圈死区点击 = 快速橡皮，符合数位板用户「点一下中间」的直觉。
-            _plugin.SendToggle("eraser");
-            ShowHudText("橡皮", "中心轻点 = 橡皮；再按侧键回笔", Color.FromRgb(0xFF, 0x8A, 0x80));
-            CloseMenu("center");
+            CloseMenu("center", immediate: true);
+            if (!_plugin.SendToggle("eraser"))
+            {
+                ShowHudText("橡皮", "中心轻点 = 橡皮；再按侧键回笔", Color.FromRgb(0xFF, 0x8A, 0x80));
+                return;
+            }
+            long seq = _plugin.LastSeq;
+            ShowHudAfterSync(seq,
+                live => ("橡皮", LiveSubtitle(live, "eraser", live.GetValueOrDefault("size", ""), ""), Color.FromRgb(0xFF, 0x8A, 0x80)),
+                () => ("橡皮", "中心轻点 = 橡皮；再按侧键回笔", Color.FromRgb(0xFF, 0x8A, 0x80)));
         }
     }
 
@@ -531,13 +565,50 @@ internal sealed class PenPadController : IDisposable
     {
         if (index < 0 || index >= EnabledPresets.Count) return;
         var p = EnabledPresets[index];
-        _plugin.SendPreset(p, index + 1);
         _activePresetId = p.Id;
         _radial.View.SetActivePreset(p.Id);
         _lastHud = p.Id;
-        ShowPresetHud(p);
-        Log.Write($"apply preset [{index + 1}] {p.Label} {p.Tool} {p.Size} #{p.ColorHex}");
+
+        if (!_plugin.SendPreset(p, index + 1))
+        {
+            ShowPresetHud(p);
+            return;
+        }
+
+        long seq = _plugin.LastSeq;
+        ShowHudAfterSync(seq,
+            live => HudForPreset(p, live),
+            () => (p.Label, ToolLabel(p.Tool) + " · " + SizeLabel(p.Size) + StyleSuffix(p.LineStyle), p.MediaColor));
+        Log.Write($"apply preset [{index + 1}] {p.Label} {p.Tool} {p.Size} #{p.ColorHex} seq={seq}");
     }
+
+    /// <summary>笔刷 +/-：等插件回写后按“真实粗细”显示，而不是永远喊“加粗/变细”。</summary>
+    private void SizeStep(int delta)
+    {
+        bool up = delta > 0;
+        var before = _plugin.ReadState();
+        string prevSize = before.GetValueOrDefault("size", "");
+        if (!_plugin.SendSimple(up ? "size_up" : "size_down"))
+        {
+            ShowHudText(up ? "笔刷 +" : "笔刷 −", up ? "当前工具加粗" : "当前工具变细", SizeAccent);
+            return;
+        }
+
+        long seq = _plugin.LastSeq;
+        ShowHudAfterSync(seq,
+            live =>
+            {
+                string tool = live.GetValueOrDefault("tool", "");
+                string size = live.GetValueOrDefault("size", "");
+                string sub = LiveSubtitle(live, tool, size, "");
+                if (!string.IsNullOrEmpty(prevSize) && prevSize == size)
+                    sub += "（已到极限）";
+                return (up ? "笔刷 +" : "笔刷 −", sub, SizeAccent);
+            },
+            () => (up ? "笔刷 +" : "笔刷 −", up ? "当前工具加粗" : "当前工具变细", SizeAccent));
+    }
+
+    private static readonly Color SizeAccent = Color.FromRgb(0x9A, 0xC8, 0xFF);
 
     private void CyclePreset(int direction)
     {
@@ -563,7 +634,116 @@ internal sealed class PenPadController : IDisposable
     }
 
     private void ShowPresetHud(Preset p)
-        => ShowHudText(p.Label, $"{ToolLabel(p.Tool)} · {SizeLabel(p.Size)}", p.MediaColor);
+        => ShowHudText(p.Label, ToolLabel(p.Tool) + " · " + SizeLabel(p.Size) + StyleSuffix(p.LineStyle), p.MediaColor);
+
+    /// <summary>
+    /// 发命令 → 等插件把「真实状态」写回 → 再显示 HUD。
+    /// 插件通常 10–40ms 就回写；等不到（插件没装/没响应）才退回配置里的静态文字。
+    /// </summary>
+    private void ShowHudAfterSync(
+        long seq,
+        Func<Dictionary<string, string>, (string Label, string Sub, Color Color)> build,
+        Func<(string Label, string Sub, Color Color)> fallback,
+        int timeoutMs = 220)
+    {
+        if (!_cfg.Hud.Enabled) return;
+        if (seq <= 0)
+        {
+            var (fl, fs, fc) = fallback();
+            ShowHudText(fl, fs, fc);
+            return;
+        }
+
+        if (_plugin.ReadStateAfter(seq) is { } fresh)
+        {
+            var (label, sub, color) = build(fresh);
+            ShowHudText(label, sub, color);
+            CursorFix.RefreshUnderPointer();
+            return;
+        }
+
+        _pendingHud = new PendingHud
+        {
+            Seq = seq,
+            Deadline = DateTime.UtcNow.AddMilliseconds(timeoutMs),
+            Build = build,
+            Fallback = fallback,
+        };
+    }
+
+    private void PollPendingHud()
+    {
+        var pending = _pendingHud;
+        if (pending is null) return;
+
+        if (_plugin.ReadStateAfter(pending.Seq) is { } live)
+        {
+            _pendingHud = null;
+            var (label, sub, color) = pending.Build(live);
+            ShowHudText(label, sub, color);
+            // 工具已经在 Xournal++ 里换好了；补一次 WM_SETCURSOR，
+            // 让笔尖下的光标立刻变成新工具的形状（不然会停在上一支笔的双箭头上）。
+            CursorFix.RefreshUnderPointer();
+            return;
+        }
+
+        if (DateTime.UtcNow > pending.Deadline)
+        {
+            _pendingHud = null;
+            var (label, sub, color) = pending.Fallback();
+            ShowHudText(label, sub, color);
+            CursorFix.RefreshUnderPointer();
+        }
+    }
+
+    private static (string Label, string Sub, Color Color) HudForPreset(Preset p, Dictionary<string, string> live)
+    {
+        string tool = live.GetValueOrDefault("tool", p.Tool);
+        string size = live.GetValueOrDefault("size", p.Size);
+        string style = live.GetValueOrDefault("style", p.LineStyle);
+        string draw = live.GetValueOrDefault("draw", "");
+        string label = RelabelForLiveSize(p.Label, size);
+        string sub = LiveSubtitle(live, draw == "drawLine" ? "drawLine" : tool, size, style);
+        var color = Theme.ParseColor(live.GetValueOrDefault("color", p.ColorHex), p.MediaColor);
+        return (label, sub, color);
+    }
+
+    private static (string Label, string Sub, Color Color) HudForRestore(Dictionary<string, string> live)
+    {
+        string size = live.GetValueOrDefault("size", "");
+        string penLabel = live.GetValueOrDefault("pen_label", "");
+        if (string.IsNullOrWhiteSpace(penLabel)) penLabel = "回到笔";
+        return (RelabelForLiveSize(penLabel, size), "已回到上一支笔",
+                Theme.ParseColor(live.GetValueOrDefault("color", ""), Theme.Text));
+    }
+
+    /// <summary>按插件回写的真实状态拼副标题：工具 · 粗细 · 线型。</summary>
+    private static string LiveSubtitle(Dictionary<string, string> live, string tool, string size, string style)
+    {
+        string draw = live.GetValueOrDefault("draw", "");
+        string sub = draw == "drawLine" ? "直线" : ToolLabel(tool);
+        string sizeLabel = SizeLabel(size);
+        if (sizeLabel.Length > 0) sub += " · " + sizeLabel;
+        if (!string.IsNullOrEmpty(style) && style != "plain") sub += " · " + StyleLabel(style);
+        return sub;
+    }
+
+    /// <summary>
+    /// 预设名里如果带「细/中/粗」这类后缀，用真实粗细替换掉，
+    /// 避免 +/− 调过之后名字还写着「粗」。
+    /// </summary>
+    private static string RelabelForLiveSize(string label, string liveSize)
+    {
+        if (string.IsNullOrEmpty(label)) return label;
+        string live = SizeLabel(liveSize);
+        if (string.IsNullOrEmpty(live)) return label;
+        foreach (var word in SizeWords)
+        {
+            if (!label.EndsWith(word, StringComparison.Ordinal)) continue;
+            return word == live ? label : label[..^word.Length] + live;
+        }
+        return label;
+    }
 
     private void ShowHudText(string label, string sub, Color color)
     {
@@ -573,12 +753,13 @@ internal sealed class PenPadController : IDisposable
         _hud.ShowAt(x, y, label, sub, color, _cfg.Hud.DurationMs, _cfg.Hud.OffsetX, _cfg.Hud.OffsetY);
     }
 
-    private void CloseMenu(string reason)
+    private void CloseMenu(string reason, bool immediate = false)
     {
         _state = PadState.Idle;
         _keyboardNavUntil = DateTime.MinValue;
-        _radial.HideOverlay();
-        Log.Write("menu close: " + reason);
+        _radial.HideOverlay(immediate);
+        if (immediate) CursorFix.RefreshUnderPointer();
+        Log.Write("menu close: " + reason + (immediate ? " (instant)" : ""));
     }
 
     private static string ToolLabel(string tool) => tool switch
@@ -594,6 +775,12 @@ internal sealed class PenPadController : IDisposable
         "laser" or "laserPointerPen" => "激光笔",
         "laserPointerHighlighter" => "激光荧光",
         "verticalSpace" => "插入空间",
+        "drawLine" => "直线",
+        "drawRect" => "矩形",
+        "drawEllipse" => "椭圆",
+        "drawArrow" => "箭头",
+        "drawDoubleArrow" => "双向箭头",
+        "drawSpline" => "曲线",
         _ => tool,
     };
 
@@ -606,4 +793,20 @@ internal sealed class PenPadController : IDisposable
         "veryThick" => "极粗",
         _ => "",
     };
+
+    private static string StyleLabel(string style) => style?.ToLowerInvariant() switch
+    {
+        "plain" => "实线",
+        "dash" => "虚线",
+        "dashdot" => "点划",
+        "dot" => "点线",
+        "none" => "无线",
+        null or "" => "",
+        _ => style.StartsWith("cust", StringComparison.OrdinalIgnoreCase) ? "自定义" : style,
+    };
+
+    private static string StyleSuffix(string style)
+        => string.IsNullOrEmpty(style) || style == "plain" ? "" : " · " + StyleLabel(style);
+
+    private static readonly string[] SizeWords = { "极细", "极粗", "细", "中", "粗" };
 }

@@ -28,6 +28,18 @@ local M = {
   pen = nil,          -- 最近一支笔 {tool=..., color=..., size=..., style=..., label=...}
   lastTool = nil,
   activeLabel = "",   -- 当前预设/工具的可读名称
+  drawType = "",      -- 当前启用的绘图类型（drawLine 等），普通笔为空
+}
+
+-- Xournal++ 的「绘图类型」是独立的布尔 action（不是 ToolType）：
+-- 选中画笔后再把它打开，画笔就会画直线 / 矩形 / 椭圆 / 箭头 / 曲线。
+local DRAW_ACTIONS = {
+  drawLine = "tool-draw-line",
+  drawRect = "tool-draw-rectangle",
+  drawEllipse = "tool-draw-ellipse",
+  drawArrow = "tool-draw-arrow",
+  drawDoubleArrow = "tool-draw-double-arrow",
+  drawSpline = "tool-draw-spline",
 }
 
 local function joinPath(dir, name)
@@ -80,14 +92,15 @@ local function readText(path)
   return s
 end
 
-local function writeAtomic(path, text)
-  local tmp = path .. ".tmp"
-  local f = io.open(tmp, "w")
+-- state.ini 是「小文件、单次读」，直接覆盖写比 remove+rename 稳：
+-- remove+rename 在 Windows 上会和正在读它的 PenPad 抢锁（remove 成功、rename 失败时
+-- 状态文件会直接消失），HUD 就只能拿到旧状态。
+-- 另外把 seq 放在最后一行：读到半截文件时 seq 不匹配，PenPad 会等下一次重试，而不是用脏数据。
+local function writeStateFile(path, text)
+  local f = io.open(path, "w")
   if not f then return false end
-  f:write(text)
+  local ok = f:write(text)
   f:close()
-  os.remove(path)
-  local ok = os.rename(tmp, path)
   return ok ~= nil
 end
 
@@ -144,6 +157,15 @@ local function currentStyle()
   return nil
 end
 
+-- 当前启用的绘图类型；没有就是 ""（普通画笔）。
+local function currentDrawType()
+  for name, action in pairs(DRAW_ACTIONS) do
+    local ok, v = pcall(app.getActionState, action)
+    if ok and v == true then return name end
+  end
+  return ""
+end
+
 local function toolName(t)
   local C = app.C
   if t == C.Tool_pen then return "pen" end
@@ -182,6 +204,7 @@ local function sizeName(v)
 end
 
 local function toolConst(name)
+  if DRAW_ACTIONS[name] then return app.C.Tool_pen end
   local map = {
     pen = "Tool_pen",
     eraser = "Tool_eraser",
@@ -239,7 +262,9 @@ local function restorePen()
 end
 
 local function applyPreset(cmd)
-  local t = toolConst(cmd.tool or "pen") or app.C.Tool_pen
+  local requested = cmd.tool or "pen"
+  local drawAction = DRAW_ACTIONS[requested]
+  local t = toolConst(requested) or app.C.Tool_pen
   pcall(app.changeActionState, "select-tool", t)
 
   if cmd.color and cmd.color ~= "" and
@@ -260,6 +285,16 @@ local function applyPreset(cmd)
     pcall(app.changeActionState, "tool-pen-line-style", style)
   end
 
+  -- 绘图类型：预设要画「横虚线」时打开 tool-draw-line；普通笔预设则关掉上一次的绘图类型。
+  local prevDraw = currentDrawType()
+  if drawAction then
+    if prevDraw ~= requested then pcall(app.changeActionState, drawAction, true) end
+    M.drawType = requested
+  elseif prevDraw ~= "" then
+    pcall(app.changeActionState, DRAW_ACTIONS[prevDraw], false)
+    M.drawType = ""
+  end
+
   M.lastTool = t
   M.activeLabel = cmd.label or toolName(t)
   if isPenLike(t) then
@@ -267,8 +302,9 @@ local function applyPreset(cmd)
               style = currentStyle(), label = M.activeLabel }
   end
   M.currentPreset = tonumber(cmd.preset or "") or 0
-  log("[INFO] apply preset=%s tool=%s size=%s color=%s label=%s",
-      tostring(cmd.preset), toolName(t), tostring(cmd.size), tostring(cmd.color), tostring(cmd.label))
+  log("[INFO] apply preset=%s tool=%s size=%s color=%s label=%s draw=%s",
+      tostring(cmd.preset), toolName(t), tostring(cmd.size), tostring(cmd.color), tostring(cmd.label),
+      tostring(M.drawType))
   return true
 end
 
@@ -318,6 +354,11 @@ local function sizeStep(delta)
   local n = math.max(0, math.min(4, sz + delta))
   pcall(app.changeActionState, "tool-size", n)
   M.lastTool = t
+  -- 记住调整后的粗细：橡皮/手型切走再回来时，恢复的是「调过的那支笔」，而不是预设里的原值。
+  if M.pen and (t == app.C.Tool_pen or t == app.C.Tool_highlighter) then
+    M.pen.size = n
+    M.pen.tool = t
+  end
 end
 
 local function page(direction)
@@ -355,13 +396,13 @@ local function writeState(seq)
   local size = currentSize()
   local style = currentStyle()
   local lines = {
-    "seq=" .. tostring(seq or ""),
     "ts=" .. tostring(os.time()),
     "tool=" .. toolName(t),
     "color=" .. (color and string.format("%06x", color) or ""),
     "size=" .. (size and sizeName(size) or ""),
     "size_value=" .. tostring(size or ""),
     "style=" .. tostring(style or ""),
+    "draw=" .. currentDrawType(),
     "preset=" .. tostring(M.currentPreset or 0),
     "label=" .. ((M.activeLabel ~= "" and M.activeLabel) or (M.pen and M.pen.label) or toolName(t)),
   }
@@ -372,7 +413,8 @@ local function writeState(seq)
     lines[#lines + 1] = "pen_style=" .. tostring(M.pen.style or "")
     lines[#lines + 1] = "pen_label=" .. tostring(M.pen.label or "")
   end
-  writeAtomic(STATE_PATH, table.concat(lines, "\n") .. "\n")
+  lines[#lines + 1] = "seq=" .. tostring(seq or "")
+  writeStateFile(STATE_PATH, table.concat(lines, "\n") .. "\n")
 end
 
 local function dispatch()

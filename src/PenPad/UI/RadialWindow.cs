@@ -38,7 +38,11 @@ internal sealed class RadialWindow : Window
         IsHitTestVisible = true;
         SnapsToDevicePixels = true;
         UseLayoutRounding = true;
+        // 显式指定光标：浮层盖在指针上时，WPF 窗口不会沿用下面窗口的光标，
+        // 留着上一次的「↔」双箭头会让人以为切错了工具。
+        Cursor = System.Windows.Input.Cursors.Arrow;
         Content = _view;
+        _view.Cursor = System.Windows.Input.Cursors.Arrow;
         _view.IsHitTestVisible = true;
         _view.MouseLeftButtonDown += (_, e) =>
         {
@@ -177,12 +181,22 @@ internal sealed class RadialWindow : Window
         return (left + w / 2, top + h / 2);
     }
 
-    public void HideOverlay()
+    public void HideOverlay(bool immediate = false)
     {
         _anim.Stop();
         _breath.Stop();
         _reposition.Stop();
         if (!IsVisible) return;
+
+        if (immediate)
+        {
+            // 选完笔要马上把窗口让开：浮层还盖着指针时，
+            // Xournal++ 换上的新工具光标是看不见的，关掉后也不会自己刷新。
+            BeginAnimation(OpacityProperty, null);
+            Opacity = 1;
+            Hide();
+            return;
+        }
 
         var fade = new DoubleAnimation(0, TimeSpan.FromMilliseconds(110))
         {

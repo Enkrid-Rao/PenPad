@@ -21,6 +21,9 @@ internal sealed class PluginClient
     public string CommandPath => ConfigStore.CommandPath;
     public string StatePath => ConfigStore.PluginStatePath;
 
+    /// <summary>最后一条成功写出的命令序号；插件回写 state.ini 时会带上同一个 seq。</summary>
+    public long LastSeq { get; private set; }
+
     public bool SendPreset(Preset preset, int index)
     {
         var fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -77,8 +80,9 @@ internal sealed class PluginClient
                     Log.Write($"plugin: SendInput 失败 lastErr={System.Runtime.InteropServices.Marshal.GetLastWin32Error()}");
                     return false;
                 }
+                LastSeq = _seq;
                 Log.Write($"plugin: cmd={fields.GetValueOrDefault("cmd")} arg={fields.GetValueOrDefault("arg")} " +
-                          $"preset={fields.GetValueOrDefault("preset")} inserted={inserted}");
+                          $"preset={fields.GetValueOrDefault("preset")} seq={_seq} inserted={inserted}");
                 return true;
             }
             catch (Exception ex)
@@ -89,24 +93,50 @@ internal sealed class PluginClient
         }
     }
 
-    /// <summary>读插件写回的状态；文件不存在/半写入时返回空表。</summary>
+    /// <summary>读插件写回的状态；文件不存在/正在被插件写时返回空表。</summary>
     public Dictionary<string, string> ReadState()
     {
         var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         try
         {
             if (!File.Exists(StatePath)) return result;
-            foreach (var raw in File.ReadAllLines(StatePath))
+            // 插件会原地覆盖写 state.ini，这里必须允许共享读写，否则读的那一刻会抛共享冲突。
+            using var stream = new FileStream(StatePath, FileMode.Open, FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(stream, Encoding.UTF8);
+            string? raw;
+            while ((raw = reader.ReadLine()) is not null)
             {
                 int eq = raw.IndexOf('=');
                 if (eq <= 0) continue;
                 result[raw[..eq].Trim()] = raw[(eq + 1)..].Trim();
             }
         }
+        catch (FileNotFoundException)
+        {
+            // 插件换状态文件的一瞬间可能读不到，属于正常现象，不记日志。
+        }
+        catch (IOException)
+        {
+            // 同上：共享冲突时下次 Tick 再读。
+        }
         catch (Exception ex)
         {
             Log.Error("plugin: 读状态失败", ex);
         }
         return result;
+    }
+
+    /// <summary>
+    /// 只有插件已经把序号不小于 <paramref name="minSeq"/> 的命令处理完，才返回状态；
+    /// 用来确认「真实工具/粗细/线型」已经落地，而不是拿配置里的预设值冒充。
+    /// </summary>
+    public Dictionary<string, string>? ReadStateAfter(long minSeq)
+    {
+        if (minSeq <= 0) return null;
+        var state = ReadState();
+        if (state.Count == 0) return null;
+        if (!state.TryGetValue("seq", out var raw) || !long.TryParse(raw, out long seq)) return null;
+        return seq >= minSeq ? state : null;
     }
 }

@@ -207,6 +207,11 @@ internal sealed class AppConfig
             P("orange-medium", "橙 中", "pen", "medium", "F57C00"),
             P("hl-yellow", "荧光黄", "highlighter", "thick", "FFE082"),
             P("hl-blue", "荧光蓝", "highlighter", "thick", "81D4FA"),
+            new Preset
+            {
+                Id = "dash-line", Label = "横虚线", Tool = "drawLine", Size = "thin",
+                Color = "111111", LineStyle = "dash", Icon = "drawLine", InCycle = false, Enabled = true,
+            },
             P("eraser", "橡皮", "eraser", "medium", "FFFFFF"),
             P("hand", "手型", "hand", "medium", "8FA8D8"),
             P("lasso", "圈选", "selectRegion", "medium", "B8C4D8"),

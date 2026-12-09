@@ -29,7 +29,7 @@ internal sealed class SettingsWindow : Window
     // 预设编辑里的可选值。配置里出现列表外的自定义值时，会补一个 chip 保留它，不会被悄悄改掉。
     private static readonly string[] KnownTools =
     {
-        "pen", "highlighter", "eraser", "hand", "selectRegion", "selectRect",
+        "pen", "highlighter", "drawLine", "eraser", "hand", "selectRegion", "selectRect",
         "selectObject", "text", "laser", "laserPointerPen", "laserPointerHighlighter", "verticalSpace",
     };
     private static readonly string[] KnownSizes = { "veryThin", "thin", "medium", "thick", "veryThick" };
@@ -1966,6 +1966,7 @@ internal sealed class SettingsWindow : Window
     {
         "pen" => "钢笔",
         "highlighter" => "荧光笔",
+        "drawLine" => "直线",
         "eraser" => "橡皮",
         "hand" => "手型",
         "selectRegion" => "套索",

@@ -404,6 +404,23 @@ internal sealed class RadialView : FrameworkElement
             dc.DrawLine(new Pen(new SolidColorBrush(Color.FromArgb(0xAA, 0xFF, 0x6B, 0x6B)), 1.4),
                 new Point(pt.X - 5, pt.Y + 2), new Point(pt.X + 15, pt.Y - 10));
         }
+        else if (p.Tool == "drawLine")
+        {
+            // 横虚线：一条水平虚线（Xournal++ 的直线绘图类型 + 虚线线型）。
+            Brush ink = on
+                ? new SolidColorBrush(Color.FromArgb(0xEE, 0x10, 0x13, 0x18))
+                : new SolidColorBrush(Color.FromArgb(0xEE, color.R, color.G, color.B));
+            var dashPen = new Pen(ink, 2.0)
+            {
+                DashStyle = new DashStyle(new double[] { 2.6, 2.0 }, 0),
+                StartLineCap = PenLineCap.Round,
+                EndLineCap = PenLineCap.Round,
+            };
+            dc.DrawLine(dashPen, new Point(pt.X - 25, pt.Y), new Point(pt.X + 25, pt.Y));
+            var capPen = new Pen(ink, 1.6) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+            dc.DrawLine(capPen, new Point(pt.X - 25, pt.Y - 5), new Point(pt.X - 25, pt.Y + 5));
+            dc.DrawLine(capPen, new Point(pt.X + 25, pt.Y - 5), new Point(pt.X + 25, pt.Y + 5));
+        }
         else if (p.Tool == "verticalSpace")
         {
             // 插入空间：上下两条“内容”线，中间双向箭头表示把内容撑开。

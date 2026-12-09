@@ -139,6 +139,17 @@
       "enabled": true
     },
     {
+      "id": "dash-line",
+      "label": "横虚线",
+      "tool": "drawLine",
+      "size": "thin",
+      "color": "111111",
+      "lineStyle": "dash",
+      "icon": "drawLine",
+      "inCycle": false,
+      "enabled": true
+    },
+    {
       "id": "eraser",
       "label": "橡皮",
       "tool": "eraser",

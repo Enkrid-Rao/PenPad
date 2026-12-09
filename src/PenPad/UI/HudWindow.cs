@@ -28,6 +28,7 @@ internal sealed class HudWindow : Window
         IsHitTestVisible = false;
         Width = 340;
         Height = 84;
+        Cursor = System.Windows.Input.Cursors.Arrow;
         Content = _view;
         _view.RenderTransformOrigin = new Point(0.5, 0.5);
         var tg = new TransformGroup();
@@ -48,8 +49,10 @@ internal sealed class HudWindow : Window
         var hwnd = new WindowInteropHelper(this).Handle;
         if (hwnd == IntPtr.Zero) return;
         int ex = Native.GetWindowLong(hwnd, Native.GWL_EXSTYLE);
+        // 提示条只负责看，不参与命中测试：鼠标/笔从它底下穿过时，
+        // 光标仍然属于 Xournal++ 画布，不会因为它出现而停在旧光标上。
         Native.SetWindowLong(hwnd, Native.GWL_EXSTYLE,
-            ex | Native.WS_EX_NOACTIVATE | Native.WS_EX_TOOLWINDOW);
+            ex | Native.WS_EX_NOACTIVATE | Native.WS_EX_TOOLWINDOW | Native.WS_EX_TRANSPARENT);
     }
 
     public void ShowAt(int anchorX, int anchorY, string label, string sub, Color color, int durationMs, int offsetX, int offsetY)
