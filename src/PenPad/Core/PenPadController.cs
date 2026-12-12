@@ -39,8 +39,6 @@ internal sealed class PenPadController : IDisposable
     private string _activePresetId = "";
     private string _lastHud = "";
     private PendingHud? _pendingHud;
-    private DateTime _nextEdgeCursorFix = DateTime.MinValue;
-    private int _edgeCursorFixes;
 
     /// <summary>
     /// 已经发出去、但还没等到插件回写真实状态的 HUD。
@@ -171,7 +169,6 @@ internal sealed class PenPadController : IDisposable
 
     private void Tick()
     {
-        RecoverStrayResizeCursor(DateTime.UtcNow);
         PollPendingHud();
 
         while (_queue.TryDequeue(out var ev))
@@ -753,31 +750,6 @@ internal sealed class PenPadController : IDisposable
         return label;
     }
 
-    /// <summary>
-    /// 左右分屏写字时，两个窗口交界处是 Windows 的窗口缩放边框（约 10px），
-    /// 笔扫过去光标就变成「↔」；更常见的是笔已经回到画布中间了，光标还停在交界处。
-    /// 笔在板范围内时，如果光标是缩放箭头、而且离笔尖很远，就把光标挪回笔尖，
-    /// 让 Windows 重新命中测试、Xournal++ 把笔尖光标设回来。不动光标就完全无感。
-    /// </summary>
-    private void RecoverStrayResizeCursor(DateTime now)
-    {
-        if (now < _nextEdgeCursorFix) return;
-        _nextEdgeCursorFix = now.AddMilliseconds(60);
-
-        var tracker = PenSource.Tracker;
-        if (tracker is null || !tracker.HasPos) return;
-        bool penActive = tracker.InRange ||
-                         (tracker.LastAt != DateTime.MinValue && (DateTime.UtcNow - tracker.LastAt).TotalMilliseconds < 1200);
-        if (!penActive || tracker.PenDown) return;   // 落笔时绝不碰光标，避免产生假笔迹
-        if (!IsTargetActive()) return;
-        if (!CursorFix.IsResizeCursorNow()) return;
-
-        var (px, py) = PenSource.Get();
-        if (!CursorFix.TryRecoverResizeCursor(px, py, 24)) return;
-        _edgeCursorFixes++;
-        if (_edgeCursorFixes == 1 || _edgeCursorFixes % 40 == 0)
-            Log.Write($"cursor: 光标停在窗口缩放边框上，已挪回笔尖（第 {_edgeCursorFixes} 次）pen=({px},{py})");
-    }
     /// <summary>切笔时记一行光标现场：形状 / 指针位置 / 指针下窗口 / 距离窗口边缘多少像素。</summary>
     private static void LogCursor(string tag)
     {

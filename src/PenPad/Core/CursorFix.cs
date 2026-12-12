@@ -47,9 +47,6 @@ internal static class CursorFix
     private static extern bool GetCursorPos(out POINT p);
 
     [DllImport("user32.dll")]
-    private static extern bool SetCursorPos(int x, int y);
-
-    [DllImport("user32.dll")]
     private static extern bool GetCursorInfo(ref CURSORINFO ci);
 
     [DllImport("user32.dll")]
@@ -103,42 +100,6 @@ internal static class CursorFix
         catch
         {
             // 纯尽力而为，失败不影响换笔。
-        }
-    }
-
-    /// <summary>
-    /// 笔悬停时如果光标还停在窗口缩放边框上（「↔」），而笔其实已经在画布中间了，
-    /// 就把光标挪回笔尖：Windows 会在新位置重跑命中测试，Xournal++ 随即把笔尖光标设回来。
-    /// 只在「光标是缩放箭头 + 笔离光标很远」时动手，正常使用完全无感。
-    /// </summary>
-    public static bool TryRecoverResizeCursor(int penX, int penY, int maxDistancePx)
-    {
-        try
-        {
-            var ci = new CURSORINFO { cbSize = Marshal.SizeOf<CURSORINFO>() };
-            if (!GetCursorInfo(ref ci)) return false;
-            if (!IsResizeCursor(ci.hCursor)) return false;
-            long dx = ci.x - penX, dy = ci.y - penY;
-            if (dx * dx + dy * dy <= (long)maxDistancePx * maxDistancePx) return false;
-            return SetCursorPos(penX, penY);
-        }
-        catch
-        {
-            return false;
-        }
-    }
-
-    /// <summary>当前是不是窗口缩放边框的箭头（只读，不改光标）。</summary>
-    public static bool IsResizeCursorNow()
-    {
-        try
-        {
-            var ci = new CURSORINFO { cbSize = Marshal.SizeOf<CURSORINFO>() };
-            return GetCursorInfo(ref ci) && IsResizeCursor(ci.hCursor);
-        }
-        catch
-        {
-            return false;
         }
     }
 
