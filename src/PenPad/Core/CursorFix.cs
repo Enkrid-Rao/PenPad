@@ -88,18 +88,73 @@ internal static class CursorFix
         || handle == LoadCursorW(IntPtr.Zero, new IntPtr(32645))   // SIZENS
         || handle == LoadCursorW(IntPtr.Zero, new IntPtr(32646));  // SIZEALL
 
-    public static void RefreshUnderPointer()
+    /// <summary>给指针下的窗口补一次 WM_SETCURSOR；可只对指定进程生效，避免干扰别的应用。</summary>
+    public static void RefreshUnderPointer(string? processFilter = null)
     {
         try
         {
             if (!GetCursorPos(out var p)) return;
             var hwnd = WindowFromPoint(p);
             if (hwnd == IntPtr.Zero) return;
+            if (!string.IsNullOrWhiteSpace(processFilter) && !ProcessMatches(hwnd, processFilter))
+                return;
             PostSetCursor(hwnd);
         }
         catch
         {
             // 纯尽力而为，失败不影响换笔。
+        }
+    }
+
+    /// <summary>当前系统光标是不是窗口缩放箭头（↔ / ↕ / 斜向 / 移动）。</summary>
+    public static bool IsResizeCursorNow()
+    {
+        var ci = new CURSORINFO { cbSize = Marshal.SizeOf<CURSORINFO>() };
+        if (!GetCursorInfo(ref ci)) return false;
+        if (ci.flags == 0) return false; // 光标不可见时不用管
+        return IsResizeCursor(ci.hCursor);
+    }
+
+    /// <summary>
+    /// 如果指针下的窗口属于指定进程、且光标是缩放箭头，就补一次 WM_SETCURSOR 把工具光标压回去。
+    /// 笔在板面上时用这个兜底：任何窗口显隐/焦点变化让 Windows 重新求值成 ↔，下一帧就会被纠正。
+    /// </summary>
+    public static bool RefreshIfResizeUnderPointer(string? processFilter)
+    {
+        try
+        {
+            if (!GetCursorPos(out var p)) return false;
+            var hwnd = WindowFromPoint(p);
+            if (hwnd == IntPtr.Zero) return false;
+            if (!string.IsNullOrWhiteSpace(processFilter) && !ProcessMatches(hwnd, processFilter))
+                return false;
+
+            var ci = new CURSORINFO { cbSize = Marshal.SizeOf<CURSORINFO>() };
+            if (!GetCursorInfo(ref ci) || ci.flags == 0) return false;
+            if (!IsResizeCursor(ci.hCursor)) return false;
+
+            PostSetCursor(hwnd);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static bool ProcessMatches(IntPtr hwnd, string processName)
+    {
+        if (GetWindowThreadProcessId(hwnd, out uint pid) == 0) return false;
+        try
+        {
+            using var p = System.Diagnostics.Process.GetProcessById((int)pid);
+            string want = processName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+                ? processName : processName + ".exe";
+            return string.Equals(p.ProcessName + ".exe", want, StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
         }
     }
 

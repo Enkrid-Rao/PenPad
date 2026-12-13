@@ -39,6 +39,10 @@
     "offsetX": 30,
     "offsetY": 30
   },
+  "cursor": {
+    "followPen": true,
+    "suppressResizeCursor": true
+  },
   "cycle": [
     "black-thin",
     "black-medium",

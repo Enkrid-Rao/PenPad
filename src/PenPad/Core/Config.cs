@@ -148,6 +148,26 @@ internal sealed class HudOptions
     };
 }
 
+/// <summary>
+/// 光标行为。Xournal++ 在 Windows Ink 笔下半悬空时系统光标不跟笔走，
+/// 光标停点一旦落在窗口缩放边框里，换笔时 Windows 重新求值就会冒出 ↔。
+/// 这两项就是修掉它的开关。
+/// </summary>
+internal sealed class CursorOptions
+{
+    /// <summary>笔在板面范围内时，把系统光标同步到笔尖（方案 A / 治本）。</summary>
+    public bool FollowPen { get; set; } = true;
+
+    /// <summary>笔在板面范围内时，若光标是窗口缩放箭头就压回工具光标（兜底）。</summary>
+    public bool SuppressResizeCursor { get; set; } = true;
+
+    public CursorOptions Clone() => new()
+    {
+        FollowPen = FollowPen,
+        SuppressResizeCursor = SuppressResizeCursor,
+    };
+}
+
 internal sealed class AppConfig
 {
     public int Version { get; set; } = 1;
@@ -155,6 +175,7 @@ internal sealed class AppConfig
     public Dictionary<string, string> Triggers { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public MenuOptions Menu { get; set; } = new();
     public HudOptions Hud { get; set; } = new();
+    public CursorOptions Cursor { get; set; } = new();
     public List<string> Cycle { get; set; } = new();
     public List<Preset> Presets { get; set; } = new();
 
@@ -169,6 +190,7 @@ internal sealed class AppConfig
         Triggers = new Dictionary<string, string>(Triggers, StringComparer.OrdinalIgnoreCase),
         Menu = Menu.Clone(),
         Hud = Hud.Clone(),
+        Cursor = Cursor.Clone(),
         Cycle = new List<string>(Cycle),
         Presets = Presets.Select(p => p.Clone()).ToList(),
     };
@@ -235,6 +257,7 @@ internal sealed class AppConfig
         TargetProcess = string.IsNullOrWhiteSpace(TargetProcess) ? "xournalpp.exe" : TargetProcess.Trim();
         Menu ??= new MenuOptions();
         Hud ??= new HudOptions();
+        Cursor ??= new CursorOptions();
         Presets ??= new List<Preset>();
         Cycle ??= new List<string>();
         Triggers ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);

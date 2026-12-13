@@ -90,6 +90,11 @@ internal sealed class RawPenTracker : IDisposable
     public bool HasPos { get; private set; }
     public DateTime LastAt { get; private set; } = DateTime.MinValue;
     public string LastDevice { get; private set; } = "";
+    /// <summary>
+    /// 最近一次“真实鼠标”活动。PenPad 自己调用 SetCursorPos 不会产生 RawInput，
+    /// 所以这个时间只会被物理鼠标/触控板推进，用来给「光标跟随笔尖」做输入仲裁。
+    /// </summary>
+    public DateTime LastMouseAt { get; private set; } = DateTime.MinValue;
     public bool PenDown { get; private set; }
     /// <summary>HID byte[1]：bit0=笔尖，bit1=在板范围内（本机实测推断）。</summary>
     public int Buttons { get; private set; }
@@ -105,6 +110,8 @@ internal sealed class RawPenTracker : IDisposable
 
     private int _hidReports;
     private DateTime _lastHidLog = DateTime.MinValue;
+    private int _mouseAccum;
+    private DateTime _mouseAccumAt = DateTime.MinValue;
 
     public RawPenTracker()
     {
@@ -191,10 +198,19 @@ internal sealed class RawPenTracker : IDisposable
         {
             int off = _headerSize;
             ushort flags = (ushort)Marshal.ReadInt16(_buffer, off);
-            if ((flags & MOUSE_MOVE_ABSOLUTE) == 0) return;
             int lx = Marshal.ReadInt32(_buffer, off + 12);
             int ly = Marshal.ReadInt32(_buffer, off + 16);
 
+            // 相对位移 = 物理鼠标/触控板；绝对报告可能是数位板“鼠标模式”。
+            // 两种都记录，但排除高漫笔设备本身，避免笔一动就把跟随逻辑自己停掉。
+            bool moved = (flags & MOUSE_MOVE_ABSOLUTE) != 0 || lx != 0 || ly != 0;
+            if (moved)
+            {
+                string mouseDev = NameOf(device);
+                if (!IsTabletDevice(mouseDev)) NoteMouseActivity(flags, lx, ly);
+            }
+
+            if ((flags & MOUSE_MOVE_ABSOLUTE) == 0) return;
             bool virtualDesktop = (flags & MOUSE_VIRTUAL_DESKTOP) != 0;
             int vx = virtualDesktop ? GetSystemMetrics(SM_XVIRTUALSCREEN) : 0;
             int vy = virtualDesktop ? GetSystemMetrics(SM_YVIRTUALSCREEN) : 0;
@@ -284,6 +300,46 @@ internal sealed class RawPenTracker : IDisposable
     private bool FilterOk(string name)
         => string.IsNullOrWhiteSpace(DeviceFilter) ||
            name.IndexOf(DeviceFilter, StringComparison.OrdinalIgnoreCase) >= 0;
+
+    /// <summary>
+    /// 只把“像样的一次移动”算成鼠标活动：单手小抖动（手掌蹭触控板）不算，
+    /// 免得写字时手掌误触就把「光标跟随笔尖」停掉。
+    /// </summary>
+    private void NoteMouseActivity(ushort flags, int lx, int ly)
+    {
+        var now = DateTime.UtcNow;
+        int dist = (flags & MOUSE_MOVE_ABSOLUTE) != 0 ? 999 : Math.Abs(lx) + Math.Abs(ly);
+        if (dist >= 3)
+        {
+            LastMouseAt = now;
+            _mouseAccum = 0;
+            return;
+        }
+        if (dist <= 0) return;
+
+        if ((now - _mouseAccumAt).TotalMilliseconds > 250)
+        {
+            _mouseAccumAt = now;
+            _mouseAccum = 0;
+        }
+        _mouseAccum += dist;
+        if (_mouseAccum >= 9)
+        {
+            LastMouseAt = _mouseAccumAt;
+            _mouseAccum = 0;
+        }
+    }
+
+    /// <summary>高漫笔 / tablethid / 虚拟数位板：它们不是“鼠标”，不参与鼠标仲裁。</summary>
+    private static bool IsTabletDevice(string name)
+    {
+        if (string.IsNullOrEmpty(name)) return false;
+        return name.Contains("tablethid", StringComparison.OrdinalIgnoreCase)
+            || name.Contains("VID_256C", StringComparison.OrdinalIgnoreCase)
+            || name.Contains("Gaomon", StringComparison.OrdinalIgnoreCase)
+            || name.Contains("VIRTUAL_DIGITIZER", StringComparison.OrdinalIgnoreCase)
+            || name.Contains("Pen stylus", StringComparison.OrdinalIgnoreCase);
+    }
 
     private string NameOf(IntPtr hDevice)
     {

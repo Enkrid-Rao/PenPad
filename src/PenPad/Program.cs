@@ -308,6 +308,7 @@ internal static class Program
         to.Triggers = from.Triggers;
         to.Menu = from.Menu;
         to.Hud = from.Hud;
+        to.Cursor = from.Cursor;
         to.Cycle = from.Cycle;
         to.Presets = from.Presets;
         to.Normalize();
@@ -454,4 +455,3 @@ internal static class Program
         }
     }
 }
-

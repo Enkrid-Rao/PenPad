@@ -20,6 +20,7 @@ internal sealed class PenPadController : IDisposable
     private readonly HudWindow _hud;
     private readonly PluginClient _plugin;
     private readonly KeyboardHook _hook = new();
+    private readonly CursorFollow _cursorFollow = new();
     private readonly ConcurrentQueue<InputEvent> _queue = new();
     private readonly DispatcherTimer _timer;
     private readonly object _downLock = new();
@@ -39,6 +40,9 @@ internal sealed class PenPadController : IDisposable
     private string _activePresetId = "";
     private string _lastHud = "";
     private PendingHud? _pendingHud;
+    private bool _hudWasVisible;
+    private bool _radialWasVisible;
+    private DateTime _lastOverlayRefreshAt = DateTime.MinValue;
 
     /// <summary>
     /// 已经发出去、但还没等到插件回写真实状态的 HUD。
@@ -171,6 +175,11 @@ internal sealed class PenPadController : IDisposable
     {
         PollPendingHud();
 
+        // 浮层显隐会触发 Windows 在「光标停点」重新求值光标；先把跟随/兜底跑一遍，
+        // 再把浮层显隐后的光标补一次（见 TrackOverlayVisibility）。
+        _cursorFollow.Tick(_cfg, IsTargetActive());
+        TrackOverlayVisibility();
+
         while (_queue.TryDequeue(out var ev))
             HandleEvent(ev);
 
@@ -233,6 +242,31 @@ internal sealed class PenPadController : IDisposable
 
         if ((now - _menuOpenedAt).TotalMilliseconds > _cfg.Menu.TimeoutMs)
             CloseMenu("timeout");
+    }
+
+    /// <summary>
+    /// HUD/圆盘的显示、隐藏都会让 Windows 在光标停点重新求值命中测试。
+    /// 这里在可见性变化时、以及浮层显示期间每 30ms 补一次 WM_SETCURSOR，
+    /// 保证 HUD 动画/窗口显隐这段时间里光标一直是工具光标，而不是 ↔。
+    /// </summary>
+    private void TrackOverlayVisibility()
+    {
+        bool hud = _hud.IsVisible;
+        bool radial = _radial.IsVisible;
+        bool changed = hud != _hudWasVisible || radial != _radialWasVisible;
+        _hudWasVisible = hud;
+        _radialWasVisible = radial;
+
+        var now = DateTime.UtcNow;
+        bool periodic = (hud || radial) &&
+                        (now - _lastOverlayRefreshAt).TotalMilliseconds >= 30;
+        if (!changed && !periodic) return;
+
+        _lastOverlayRefreshAt = now;
+        CursorFix.RefreshUnderPointer(_cfg.TargetProcess);
+        // 浮层刚刚显隐过：Windows 可能在几百毫秒后又把光标求值回缩放箭头，
+        // 开一段守卫期，期间发现 ↔ 就立刻压回工具光标。
+        if (changed) _cursorFollow.Guard(2600);
     }
 
     private void HandleEvent(InputEvent ev)

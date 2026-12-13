@@ -160,6 +160,8 @@ internal sealed class SettingsWindow : Window
     private readonly RadioButton _textAlways = new() { Content = "全部", GroupName = "text" };
     private readonly RadioButton _textNever = new() { Content = "不显示", GroupName = "text" };
     private readonly CheckBox _showHints = new() { Content = "显示中心提示" };
+    private readonly CheckBox _followPen = new() { Content = "光标跟随笔尖（推荐）" };
+    private readonly CheckBox _suppressResize = new() { Content = "笔扫过窗口边框时保持工具光标" };
     private readonly TextBox _accent = new();
 
     private readonly TextBlock _stateText = new();
@@ -1012,6 +1014,20 @@ internal sealed class SettingsWindow : Window
         _showHints.Unchecked += (_, _) => OnBehaviorChanged();
         right.Children.Add(_showHints);
 
+        _followPen.Margin = new Thickness(0, 0, 0, 4);
+        _followPen.Checked += (_, _) => OnBehaviorChanged();
+        _followPen.Unchecked += (_, _) => OnBehaviorChanged();
+        right.Children.Add(_followPen);
+        right.Children.Add(Hint("笔悬空移动时，系统光标跟着笔尖走。这是「换笔时冒出 ↔ 双箭头」的根治办法：" +
+                                "光标不再停在上一次鼠标位置，也就不会停在窗口缩放边框里。"));
+
+        _suppressResize.Margin = new Thickness(0, 0, 0, 4);
+        _suppressResize.Checked += (_, _) => OnBehaviorChanged();
+        _suppressResize.Unchecked += (_, _) => OnBehaviorChanged();
+        right.Children.Add(_suppressResize);
+        right.Children.Add(Hint("兜底开关：笔在板面范围内时，如果光标被 Windows 求值成窗口缩放箭头（↔ / ↕），" +
+                                "立刻压回 Xournal++ 的工具光标。"));
+
         right.Children.Add(Field("强调色", _accent));
         _accent.Width = 140;
         _accent.HorizontalAlignment = HorizontalAlignment.Left;
@@ -1058,6 +1074,8 @@ internal sealed class SettingsWindow : Window
         _draft.Menu.OpenMs = (int)_openMs.Value;
         _draft.Menu.TextDelayMs = (int)_textDelay.Value;
         _draft.Hud.DurationMs = (int)_hudMs.Value;
+        _draft.Cursor.FollowPen = _followPen.IsChecked == true;
+        _draft.Cursor.SuppressResizeCursor = _suppressResize.IsChecked == true;
 
         string accent = new string(_accent.Text.Where(Uri.IsHexDigit).ToArray()).ToLowerInvariant();
         if (accent.Length == 6) _draft.Menu.Accent = accent;
@@ -1192,6 +1210,8 @@ internal sealed class SettingsWindow : Window
         _textAlways.IsChecked = _draft.Menu.TextMode == "always";
         _textNever.IsChecked = _draft.Menu.TextMode == "never";
         _showHints.IsChecked = _draft.Menu.ShowHints;
+        _followPen.IsChecked = _draft.Cursor.FollowPen;
+        _suppressResize.IsChecked = _draft.Cursor.SuppressResizeCursor;
 
         _presetList.ItemsSource = _presets;
         _selectedPreset = null;
